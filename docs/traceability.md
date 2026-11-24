@@ -1,5 +1,20 @@
 # Matriz De Trazabilidad
 
+## Migración De Backend Y Hosting (Spec 009)
+
+| Requisito | Implementación / evidencia | Estado |
+| --- | --- | --- |
+| MIG-CA-01 Inventario por entorno | Spec 009 y producción HTTP observada; inventario administrativo completo pendiente | Parcial |
+| MIG-CA-02 Respaldo privado con datos | Carpeta local con ACL restringida preparada; exportación pendiente por falta de credencial administrativa de InsForge | Pendiente |
+| MIG-CA-03 Restauración íntegra | Supabase staging creado y vacío; comparación de datos y relaciones pendiente | Pendiente |
+| MIG-CA-04 Aislamiento RLS multiusuario | Migraciones fuente incluyen políticas por `owner_id`; prueba autenticada A/B en Supabase pendiente | Pendiente |
+| MIG-CA-05 Canvas y scheduler único | Código fuente y contratos Canvas existentes; inventario de programación y prueba de no solapamiento en destino pendientes | Pendiente |
+| MIG-CA-06 Borradores IA | Funciones fuente existentes; port Supabase pendiente | Pendiente |
+| MIG-CA-07 OAuth propio MCP Karenda | Producción responde metadata 200 y MCP anónimo 401; OAuth hasta consulta autenticada pendiente | Parcial |
+| MIG-CA-08 Android y KOReader | Capacitor usa URL compilada y KOReader conserva caché local; actualizaciones compatibles y dispositivo real pendientes | Pendiente |
+| MIG-CA-09 Cuotas y pausa Free | Organización Supabase Free y proyecto a $0 verificados; consumo real no medido; riesgo de pausa documentado | Parcial |
+| MIG-CA-10 Corte y reversa | Borrador en `docs/backend-migration-cutover-draft.md`; secuencia pendiente de ensayo y sin autorización para DNS/tráfico real | Pendiente |
+
 Esta matriz relaciona cada requisito de `specs/001-web-mvp.md`,
 `specs/002-ai-event-capture.md` y `specs/003-habits-and-recurring-tasks.md`
 con su implementación y verificación. `Automatizado` significa que existe una

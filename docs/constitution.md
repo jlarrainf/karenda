@@ -38,12 +38,15 @@ Cada cambio debe poder relacionarse con un requisito, una decisión y una
 verificación. Se prefieren incrementos pequeños, revisables y reversibles, sin
 comportamiento implícito ni alcance no especificado.
 
-## 6. InsForge Es El Backend Exclusivo
+## 6. Supabase Es El Backend Exclusivo
 
 Toda la persistencia, autenticación, autorización, lógica de servidor,
-funciones, almacenamiento y hosting de producción deben delegarse a InsForge.
-No se replica esa lógica en el frontend ni se añade infraestructura backend
-alternativa.
+funciones y almacenamiento de producción deben delegarse al proyecto Supabase
+exclusivo de Karenda. Cloudflare Pages Free sirve la aplicación web estática y
+no se convierte en una autoridad paralela de backend. No se introduce un
+servidor propio, una base local de producción ni dependencia de Jilfern. El
+origen InsForge permanece operativo hasta que exista aprobación explícita para
+el corte.
 
 ## 7. Contratos Preparados Para La Integración Futura
 
