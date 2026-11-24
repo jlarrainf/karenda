@@ -127,7 +127,15 @@ insuficiente. Cloudflare Pages Free limita builds a uno concurrente y 500 al
 mes, y activos a 20.000 ficheros de hasta 25 MiB. La viabilidad exige medir uso
 real, instalar backups externos recurrentes y aceptar explícitamente el riesgo
 de pausa/restauración manual; no se crearán pings artificiales para eludirlo.
-Fuentes revisadas el 24-11-2026: [precios de Supabase](https://supabase.com/pricing),
+La organización Supabase Free ya tenía otro proyecto activo antes de crear este
+Karenda exclusivo. Ahora hay dos proyectos activos (Karenda y otro) y dos
+inactivos. El límite Free es de dos proyectos activos. El
+tamaño de DB se limita por proyecto, pero egress, Storage, MAU y Edge
+invocations se agregan por organización; el uso del otro proyecto no se pudo medir
+desde esta revisión. Las cuotas de builds de Pages son por cuenta Cloudflare y
+su uso actual tampoco está conectado.
+Fuentes revisadas el 24-11-2026: [precios y cuotas de Supabase](https://supabase.com/pricing),
+[facturación por organización](https://supabase.com/docs/guides/platform/billing-on-supabase),
 [pausa de proyectos Free](https://supabase.com/docs/guides/platform/free-project-pausing),
 [backups](https://supabase.com/docs/guides/platform/backups) y
 [límites de Cloudflare Pages](https://developers.cloudflare.com/pages/platform/limits/).
