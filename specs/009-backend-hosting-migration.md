@@ -27,6 +27,13 @@ No se rediseña la interfaz.
   aislada `karenda-mcp-release` y no contiene datos de dominio. Su OAuth
   autenticado y los flujos con datos siguen pendientes según
   `docs/mcp-clients.md`. No se usará como origen de datos de producción.
+- La trazabilidad Git registra Canvas en producción con las funciones
+  `karenda-canvas-connection` y `karenda-canvas-sync`, sus tablas y el cron
+  `0 * * * *`; el piloto con una cuenta Canvas UC real sigue pendiente. Para
+  MCP, la trazabilidad registra que Codex completó OAuth y consultó perfil,
+  grupos, eventos y hábitos autenticados en producción. La prueba repetida en
+  esta tarea fue solo HTTP público; escritura real de grupos y gates multiusuario
+  aún aparecen pendientes en la trazabilidad.
 - Destino creado para esta migración: proyecto Supabase exclusivo `karenda`,
   región `sa-east-1`, ID `hxwcxbjmrwosqydjargj`, organización Free, estado
   `ACTIVE_HEALTHY`, sin tablas a la inspección inicial. Es staging hasta
