@@ -1,3 +1,5 @@
+import { matchesOrFilter } from "../../src/test/postgrestFilter.ts";
+
 type Row = Record<string, string | boolean | null>;
 
 interface SnapshotEvent {
@@ -20,23 +22,6 @@ function eventRow(id: string, isAllDay: boolean, startAt: string, endAt: string 
     status: "pending",
     updated_at: "2026-12-01T00:00:00+00:00",
   };
-}
-
-/** Applies a PostgREST `(and(...),and(...))` filter; a null never matches. */
-function matchesOrFilter(row: Row, filter: string): boolean {
-  return [...filter.matchAll(/and\(([^)]*)\)/g)].some(([, group]) =>
-    group.split(",").every((condition) => {
-      const [, column, operator, expected] = /^(\w+)\.(\w+)\.(.+)$/.exec(condition) ?? [];
-      const actual = row[column];
-      if (actual === null || actual === undefined) return false;
-      if (operator === "eq") return String(actual) === expected;
-      const difference = Date.parse(String(actual)) - Date.parse(expected);
-      if (operator === "gte") return difference >= 0;
-      if (operator === "gt") return difference > 0;
-      if (operator === "lt") return difference < 0;
-      throw new Error(`Unexpected operator ${operator}.`);
-    })
-  );
 }
 
 function respond(url: URL, method: string, events: Row[]): Response {

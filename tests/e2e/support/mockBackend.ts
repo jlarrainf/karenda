@@ -1,4 +1,5 @@
 import type { Page, Route } from '@playwright/test'
+import { matchesOrFilter } from '../../../src/test/postgrestFilter.ts'
 
 /**
  * In-memory stand-in for Supabase, so signed-in screens can be exercised without
@@ -226,6 +227,9 @@ export function createSampleTables(): Record<string, Row[]> {
 const RESERVED = new Set(['select', 'order', 'limit', 'offset', 'or', 'columns', 'on_conflict'])
 
 function matches(row: Row, params: URLSearchParams): boolean {
+  const alternatives = params.get('or')
+  if (alternatives && !matchesOrFilter(row, alternatives)) return false
+
   for (const [column, filter] of params) {
     if (RESERVED.has(column)) continue
     const separator = filter.indexOf('.')

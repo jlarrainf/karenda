@@ -46,6 +46,30 @@ test('switches between the four calendar views', async ({ page }) => {
   }
 })
 
+test.describe('in a timezone behind UTC', () => {
+  test.use({ timezoneId: 'America/Santiago' })
+
+  test('shows all-day events without an end on the first visible day', async ({ page }) => {
+    await mockBackend(page)
+    await page.goto('/calendar')
+
+    // Leaving the period first proves that the event comes from its own query.
+    for (const { view, steps, title } of [
+      { view: 'Semana', steps: 1, title: 'Informe de laboratorio 3' },
+      { view: 'Día', steps: 4, title: 'Cumpleaños de la abuela' },
+    ]) {
+      await page.getByRole('button', { name: view, exact: true }).click()
+      for (let step = 0; step < steps; step += 1) {
+        await page.getByRole('button', { name: `${view} siguiente` }).click()
+      }
+      await expect(page.getByText(title)).toHaveCount(0)
+
+      await page.getByRole('button', { name: `${view} anterior` }).click()
+      await expect(page.getByText(title).first()).toBeVisible()
+    }
+  })
+})
+
 test('creates an event, completes it from the agenda and deletes it', async ({ page }) => {
   await mockBackend(page)
   await page.goto('/calendar')

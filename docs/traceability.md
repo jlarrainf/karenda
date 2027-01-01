@@ -50,8 +50,8 @@ que todavía no está disponible; `Planificado` todavía no tiene implementació
 | RF-18 | `AgendaView` y `listUpcomingEvents` | `AgendaView.test.tsx`, `domainServices.test.ts` | Automatizado |
 | RF-18.1 | `AgendaView` y `getAgendaDays` comienzan por hoy y reúnen eventos, hábitos y tareas por fecha | `AgendaView.test.tsx`, `dayGroups.test.ts` | Automatizado |
 | RF-19 | FullCalendar `dayGridMonth` y `CompactMonth` en móvil | `app-flows.spec.ts` con datos simulados | Automatizado |
-| RF-20 | FullCalendar `timeGridWeek` | `app-flows.spec.ts` con datos simulados | Automatizado |
-| RF-21 | FullCalendar `timeGridDay` | `app-flows.spec.ts` con datos simulados | Automatizado |
+| RF-20 | FullCalendar `timeGridWeek` y `listEvents` | `app-flows.spec.ts` con datos simulados, incluidos los eventos de todo el día sin término en el primer día visible | Automatizado |
+| RF-21 | FullCalendar `timeGridDay` y `listEvents` | `app-flows.spec.ts` con datos simulados y `domainServices.test.ts`, incluidos los eventos de todo el día sin término | Automatizado |
 | RF-22 | `eventFilters` y barra de búsqueda | `eventFilters.test.ts`, `CalendarPage.test.tsx` | Automatizado |
 | RF-23 | Filtros por categoría y rango | `eventFilters.test.ts`, `CalendarFiltersPanel.test.tsx`, `CalendarPage.test.tsx` | Automatizado |
 | RF-23.1 | `filterDisplayItems` aplica los filtros a hábitos y tareas proyectados | `eventFilters.test.ts` | Automatizado |
