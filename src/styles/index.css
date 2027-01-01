@@ -1,3 +1,29 @@
+@font-face {
+  font-display: swap;
+  font-family: 'Rubik Variable';
+  font-style: normal;
+  font-weight: 300 900;
+  src: url('@fontsource-variable/rubik/files/rubik-latin-ext-wght-normal.woff2')
+    format('woff2-variations');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308,
+    U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0,
+    U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-display: swap;
+  font-family: 'Rubik Variable';
+  font-style: normal;
+  font-weight: 300 900;
+  src: url('@fontsource-variable/rubik/files/rubik-latin-wght-normal.woff2')
+    format('woff2-variations');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF,
+    U+FFFD;
+}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -7,18 +33,23 @@
   --safe-area-inset-right: env(safe-area-inset-right, 0px);
   --safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
   --safe-area-inset-left: env(safe-area-inset-left, 0px);
-  --color-canvas: 245 246 242;
+  --bottom-nav-height: 4rem;
+  --color-canvas: 241 245 243;
   --color-surface: 255 255 255;
-  --color-surface-subtle: 237 241 237;
-  --color-surface-strong: 226 233 228;
-  --color-ink: 27 37 34;
-  --color-ink-muted: 94 107 101;
-  --color-ink-subtle: 122 135 128;
-  --color-border: 215 224 218;
-  --color-border-strong: 183 199 189;
+  --color-surface-subtle: 236 241 239;
+  --color-surface-strong: 224 232 228;
+  --color-cover: 29 62 57;
+  --color-cover-ink: 227 238 234;
+  --color-cover-muted: 163 189 182;
+  --color-ink: 20 35 31;
+  --color-ink-muted: 84 99 93;
+  --color-ink-subtle: 106 120 114;
+  --color-border: 218 226 222;
+  --color-border-strong: 184 199 192;
   --color-brand: 47 98 90;
   --color-brand-strong: 35 75 69;
-  --color-brand-soft: 224 238 234;
+  --color-brand-soft: 223 238 233;
+  --color-now: 194 67 31;
   --color-focus: 22 118 106;
   --color-danger: 166 63 63;
   --color-danger-soft: 248 232 230;
@@ -28,7 +59,8 @@
   --color-warning-soft: 250 240 220;
   color: rgb(var(--color-ink));
   background: rgb(var(--color-canvas));
-  font-family: 'Avenir Next', 'Segoe UI', ui-sans-serif, system-ui, sans-serif;
+  font-family:
+    'Rubik Variable', 'Segoe UI', ui-sans-serif, system-ui, sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -47,7 +79,7 @@ html {
 }
 
 body {
-  min-height: 100vh;
+  min-height: 100dvh;
   margin: 0;
   overflow-x: hidden;
   background: rgb(var(--color-canvas));
@@ -71,8 +103,8 @@ button {
 }
 
 :focus-visible {
-  outline: 3px solid rgb(var(--color-focus));
-  outline-offset: 3px;
+  outline: 2px solid rgb(var(--color-focus));
+  outline-offset: 2px;
 }
 
 h1,
@@ -87,131 +119,281 @@ textarea::placeholder {
   opacity: 1;
 }
 
+input[type='search']::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+input[type='date'],
+input[type='time'] {
+  /* iOS and Android collapse empty date inputs without an explicit alignment. */
+  text-align: start;
+}
+
 @layer components {
+  .field-control {
+    @apply min-h-11 w-full rounded-control border border-border-strong bg-surface px-3.5 text-base text-ink transition-colors duration-state placeholder:text-ink-subtle hover:border-ink-subtle focus-visible:border-focus focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/35 disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-ink-muted sm:text-[0.9375rem];
+  }
+
+  .field-control[aria-invalid='true'] {
+    @apply border-danger;
+  }
+
+  select.field-control {
+    @apply appearance-none pr-10;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='%2354635D' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 0.75rem center;
+    background-repeat: no-repeat;
+    background-size: 1.125rem;
+  }
+
+  .sheet {
+    animation: sheet-in-bottom 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .sheet::backdrop {
+    animation: fade-in 180ms ease-out;
+    background: rgb(var(--color-ink) / 0.42);
+  }
+
+  .popover-panel {
+    animation: popover-in 140ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* FullCalendar */
   .calendar-panel .fc {
     --fc-border-color: rgb(var(--color-border));
-    --fc-button-bg-color: rgb(var(--color-surface));
-    --fc-button-border-color: rgb(var(--color-border-strong));
-    --fc-button-text-color: rgb(var(--color-ink));
-    --fc-button-hover-bg-color: rgb(var(--color-brand-soft));
-    --fc-button-hover-border-color: rgb(var(--color-brand));
-    --fc-button-active-bg-color: rgb(var(--color-brand));
-    --fc-button-active-border-color: rgb(var(--color-brand));
-    --fc-event-bg-color: rgb(var(--color-brand));
-    --fc-event-border-color: rgb(var(--color-brand));
-    --fc-event-text-color: rgb(var(--color-surface));
     --fc-page-bg-color: rgb(var(--color-surface));
     --fc-neutral-bg-color: rgb(var(--color-surface-subtle));
-    --fc-today-bg-color: rgb(var(--color-brand-soft) / 0.55);
+    --fc-today-bg-color: transparent;
+    --fc-highlight-color: rgb(var(--color-brand-soft));
+    --fc-now-indicator-color: rgb(var(--color-now));
+    --fc-event-text-color: rgb(var(--color-ink));
+    --fc-more-link-bg-color: transparent;
     font-family: inherit;
+    font-size: 0.8125rem;
   }
 
-  .calendar-panel .fc .fc-toolbar {
-    gap: 0.75rem;
+  .calendar-panel .fc .fc-scrollgrid {
+    border: 0;
   }
 
-  .calendar-panel .fc .fc-toolbar-title {
-    color: rgb(var(--color-ink));
-    font-size: 1.125rem;
-    font-weight: 700;
-    text-align: center;
+  .calendar-panel .fc .fc-scrollgrid-section > *,
+  .calendar-panel .fc .fc-scrollgrid-section:last-of-type > * {
+    border-bottom: 0;
   }
 
-  .calendar-panel .fc .fc-button {
-    color: rgb(var(--color-ink));
-    min-height: 2.75rem;
-    border-radius: 0.5rem;
-    box-shadow: none;
-    font-weight: 600;
-    transition:
-      background-color 200ms,
-      border-color 200ms,
-      color 200ms;
+  .calendar-panel .fc td.fc-day:last-child,
+  .calendar-panel .fc th.fc-day:last-child,
+  .calendar-panel .fc .fc-scrollgrid-section > *:last-child {
+    border-right: 0;
   }
 
-  .calendar-panel .fc .fc-button:disabled {
+  .calendar-panel .fc .fc-col-header-cell {
+    border-color: rgb(var(--color-border));
+    font-weight: 500;
+    padding-block: 0.5rem;
+  }
+
+  .calendar-panel .fc a.fc-col-header-cell-cushion,
+  .calendar-panel .fc .fc-col-header-cell-cushion {
     color: rgb(var(--color-ink-muted));
+    font-size: 0.8125rem;
+    padding: 0;
+    text-decoration: none;
   }
 
-  .calendar-panel .fc .fc-button-primary:not(:disabled).fc-button-active,
-  .calendar-panel .fc .fc-button-primary:not(:disabled):active {
-    color: rgb(var(--color-surface));
+  .calendar-panel .fc .fc-daygrid-day {
+    cursor: pointer;
+    transition: background-color 180ms;
   }
 
-  .calendar-panel .fc .fc-daygrid-day-number,
-  .calendar-panel .fc .fc-col-header-cell-cushion,
-  .calendar-panel .fc .fc-list-day-text,
-  .calendar-panel .fc .fc-list-day-side-text {
-    color: rgb(var(--color-ink-muted));
+  .calendar-panel .fc .fc-day-past .fc-daygrid-day-number {
+    color: rgb(var(--color-ink-subtle));
+  }
+
+  .calendar-panel .fc .fc-day-other {
+    background: rgb(var(--color-surface-subtle) / 0.55);
+  }
+
+  .calendar-panel .fc .fc-daygrid-day-top {
+    flex-direction: row;
+    padding: 0.25rem 0.25rem 0.125rem;
+  }
+
+  .calendar-panel .fc .fc-daygrid-day-number {
+    border-radius: 7px;
+    color: rgb(var(--color-ink));
+    display: grid;
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+    height: 1.625rem;
+    min-width: 1.625rem;
+    padding: 0 0.25rem;
+    place-items: center;
+    text-decoration: none;
+  }
+
+  .calendar-panel .fc .fc-daygrid-day-number:hover {
+    background: rgb(var(--color-surface-strong));
   }
 
   .calendar-panel .fc .fc-day-today .fc-daygrid-day-number {
-    color: rgb(var(--color-brand-strong));
-    font-weight: 700;
+    background: rgb(var(--color-brand));
+    color: rgb(var(--color-surface));
   }
 
-  .calendar-panel .fc .calendar-event-completed {
-    opacity: 0.72;
+  .calendar-panel .fc .fc-daygrid-event-harness {
+    margin-bottom: 2px;
   }
 
-  .calendar-panel .fc .calendar-event-completed .fc-event-title {
-    text-decoration: line-through;
-    text-decoration-thickness: 1px;
+  .calendar-panel .fc .fc-daygrid-event {
+    border-radius: 6px;
+    margin-inline: 0.25rem;
+    white-space: nowrap;
+  }
+
+  .calendar-panel .fc .fc-daygrid-dot-event {
+    padding: 0;
   }
 
   .calendar-panel .fc .fc-event {
+    box-shadow: none;
     cursor: pointer;
+    overflow: hidden;
+  }
+
+  .calendar-panel .fc .fc-event:focus-visible {
+    outline: 2px solid rgb(var(--color-focus));
+    outline-offset: 1px;
+  }
+
+  .calendar-panel .fc .fc-event-main {
+    color: inherit;
+    overflow: hidden;
+    padding: 0;
+  }
+
+  .calendar-panel .fc .fc-timegrid-event {
+    border-radius: 7px;
+    border-width: 0;
+    box-shadow: 0 0 0 1px rgb(var(--color-surface));
+  }
+
+  .calendar-panel .fc .fc-timegrid-slot {
+    height: 1.625rem;
+  }
+
+  .calendar-panel .fc .fc-timegrid-slot-minor {
+    border-top-style: none;
+  }
+
+  .calendar-panel .fc .fc-timegrid-slot-label-cushion,
+  .calendar-panel .fc .fc-timegrid-axis-cushion {
+    color: rgb(var(--color-ink-subtle));
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    padding-inline: 0.5rem;
+  }
+
+  @media (max-width: 639px) {
+    .calendar-panel .fc .fc-timegrid-slot-label-cushion,
+    .calendar-panel .fc .fc-timegrid-axis-cushion {
+      font-size: 0.6875rem;
+      max-width: 2.75rem;
+      padding-inline: 0.25rem;
+    }
+  }
+
+  .calendar-panel .fc .fc-timegrid-now-indicator-line {
+    border-width: 2px 0 0;
+  }
+
+  .calendar-panel .fc .fc-daygrid-more-link {
+    border-radius: 6px;
+    color: rgb(var(--color-ink-muted));
+    font-size: 0.75rem;
+    font-weight: 500;
+    margin-inline: 0.25rem;
+    padding: 0.125rem 0.375rem;
+  }
+
+  .calendar-panel .fc .fc-daygrid-more-link:hover {
+    background: rgb(var(--color-surface-strong));
+    color: rgb(var(--color-ink));
+  }
+
+  .calendar-panel .fc .fc-popover {
+    border: 1px solid rgb(var(--color-border));
+    border-radius: 12px;
+    box-shadow: 0 18px 48px rgb(20 35 31 / 0.18);
+    overflow: hidden;
+    z-index: 20;
+  }
+
+  .calendar-panel .fc .fc-popover-header {
+    background: transparent;
+    padding: 0.75rem 0.75rem 0.25rem;
+  }
+
+  .calendar-panel .fc .fc-popover-title {
+    font-weight: 600;
+  }
+
+  .calendar-panel .fc .fc-more-popover .fc-popover-body {
+    max-height: 20rem;
+    min-width: 15rem;
+    overflow-y: auto;
+    padding: 0.25rem 0.25rem 0.5rem;
   }
 }
 
-@media (max-width: 767px) {
-  .calendar-panel .fc .fc-toolbar {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .calendar-panel .fc .fc-toolbar-chunk {
-    display: flex;
-    justify-content: space-between;
-  }
-
-  .calendar-panel .fc .fc-toolbar > .fc-toolbar-chunk:nth-child(2) {
-    justify-content: center;
-    width: 100%;
-  }
-
-  .calendar-panel .fc .fc-toolbar-title {
-    font-size: 1rem;
-  }
-
-  .calendar-panel .fc .fc-button {
-    padding-inline: 0.625rem;
+@keyframes fade-in {
+  from {
+    opacity: 0;
   }
 }
 
-@media (min-width: 768px) {
-  .calendar-panel .fc .fc-toolbar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+@keyframes sheet-in-bottom {
+  from {
+    transform: translateY(2.5rem);
+    opacity: 0;
   }
+}
 
-  .calendar-panel .fc .fc-toolbar > .fc-toolbar-chunk:first-child {
-    justify-self: start;
+@keyframes sheet-in-right {
+  from {
+    transform: translateX(2.5rem);
+    opacity: 0;
   }
+}
 
-  .calendar-panel .fc .fc-toolbar > .fc-toolbar-chunk:nth-child(2) {
-    justify-self: center;
+@keyframes popover-in {
+  from {
+    transform: translateY(-0.25rem);
+    opacity: 0;
   }
+}
 
-  .calendar-panel .fc .fc-toolbar > .fc-toolbar-chunk:last-child {
-    justify-self: end;
+@media (min-width: 640px) {
+  .sheet {
+    animation-name: sheet-in-right;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
-  *::after {
+  *::after,
+  *::backdrop {
     scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;

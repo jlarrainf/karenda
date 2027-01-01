@@ -211,13 +211,17 @@ export function getPeriodEnd(
   return shiftDateKey(periodStart, 6)
 }
 
+const weekdayListFormatter = new Intl.ListFormat('es', { type: 'conjunction' })
+
 export function describeSchedule(schedule: HabitSchedule): string {
   if (schedule.unit === 'day') {
     return schedule.interval === 1 ? 'Cada día' : `Cada ${schedule.interval} días`
   }
 
   if (schedule.unit === 'week') {
-    const days = schedule.weekdays.map((weekday) => WEEKDAY_LABELS[weekday]).join(' y ')
+    const days = weekdayListFormatter.format(
+      schedule.weekdays.map((weekday) => WEEKDAY_LABELS[weekday]),
+    )
     const prefix =
       schedule.interval === 1 ? 'Cada' : `Cada ${schedule.interval} semanas,`
     return `${prefix} ${days}`

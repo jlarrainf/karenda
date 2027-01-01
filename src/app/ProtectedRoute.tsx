@@ -1,5 +1,7 @@
 import { useEffect } from 'react'
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { StatusPage } from '../components/feedback/StatusPage.tsx'
+import { Button } from '../components/ui/Button.tsx'
 import { useSessionStore } from '../stores/sessionStore.ts'
 
 export function ProtectedRoute() {
@@ -16,7 +18,7 @@ export function ProtectedRoute() {
       <section
         aria-busy="true"
         aria-live="polite"
-        className="mx-auto flex min-h-[60vh] max-w-xl items-center justify-center px-6 py-12 text-center text-ink-muted"
+        className="flex min-h-[80dvh] items-center justify-center px-6 text-sm text-ink-muted"
         id="main-content"
       >
         Comprobando tu sesión…
@@ -26,34 +28,27 @@ export function ProtectedRoute() {
 
   if (error && !user) {
     return (
-      <section
-        aria-live="assertive"
-        className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center gap-4 px-6 py-12 text-center"
-        id="main-content"
+      <StatusPage
+        actions={
+          <>
+            <Button onClick={() => void retry()}>Intentar nuevamente</Button>
+            <Button
+              onClick={() => {
+                const from = `${location.pathname}${location.search}`
+                startLogin()
+                navigate('/login', { replace: true, state: { from } })
+              }}
+              variant="secondary"
+            >
+              Iniciar sesión nuevamente
+            </Button>
+          </>
+        }
+        isAlert
+        title="No pudimos comprobar tu sesión"
       >
-        <h1 className="text-2xl font-bold text-ink">No pudimos comprobar tu sesión</h1>
-        <p className="text-ink-muted">{error}</p>
-        <div className="flex w-full max-w-sm flex-col gap-3 sm:flex-row sm:justify-center">
-          <button
-            className="min-h-11 flex-1 rounded-control bg-brand px-5 text-sm font-semibold text-surface transition-colors duration-state hover:bg-brand-strong focus-visible:ring-4 focus-visible:ring-brand-soft"
-            onClick={() => {
-              const from = `${location.pathname}${location.search}`
-              startLogin()
-              navigate('/login', { replace: true, state: { from } })
-            }}
-            type="button"
-          >
-            Iniciar sesión nuevamente
-          </button>
-          <button
-            className="min-h-11 flex-1 rounded-control border border-border bg-surface px-5 text-sm font-semibold text-ink transition-colors duration-state hover:border-border-strong hover:bg-surface-subtle focus-visible:ring-4 focus-visible:ring-brand-soft"
-            onClick={() => void retry()}
-            type="button"
-          >
-            Intentar nuevamente
-          </button>
-        </div>
-      </section>
+        {error}
+      </StatusPage>
     )
   }
 

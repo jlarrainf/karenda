@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Database } from '../lib/insforge/database.types.ts'
+import type { Database } from '../lib/backend/database.types.ts'
 import {
   createHabit,
   createRecurringTask,
@@ -12,8 +12,8 @@ const mocks = vi.hoisted(() => ({
   requireCurrentUserId: vi.fn(),
 }))
 
-vi.mock('../lib/insforge/client.ts', () => ({
-  insforge: {
+vi.mock('../lib/backend/client.ts', () => ({
+  backend: {
     database: {
       from: mocks.databaseFrom,
     },

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { requestAiHabitDrafts, requestAiHabitPlan } from './aiHabitService.ts'
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }))
-vi.mock('../lib/insforge/client.ts', () => ({ insforge: { functions: { invoke: mocks.invoke } } }))
+vi.mock('../lib/backend/client.ts', () => ({ backend: { functions: { invoke: mocks.invoke } } }))
 
 const subjectId = '11111111-1111-4111-8111-111111111111'
 

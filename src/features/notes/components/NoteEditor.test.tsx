@@ -23,9 +23,11 @@ function TestEditor({ onSave }: { onSave: () => Promise<void> }) {
         setDraft((current) => ({ ...current, [field]: value }))
       }
       onSave={onSave}
+      personalGroups={[]}
       saveStatus="idle"
+      subjects={[]}
       target={target}
-      targetLabel="Álgebra (MAT-101)"
+      targetLabel="Álgebra"
     />
   )
 }
@@ -55,7 +57,7 @@ describe('NoteEditor', () => {
     render(<TestEditor onSave={onSave} />)
 
     await user.type(screen.getByLabelText(/^Título/), 'Apunte de Álgebra')
-    await user.type(screen.getByLabelText(/^Contenido Markdown/), '**Derivadas**')
+    await user.type(screen.getByLabelText(/^Contenido/), '**Derivadas**')
     await user.click(screen.getByRole('button', { name: 'Vista previa' }))
 
     expect(screen.getByRole('heading', { name: 'Apunte de Álgebra' })).toBeVisible()

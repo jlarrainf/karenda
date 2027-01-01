@@ -5,45 +5,32 @@ import type {
   TextareaHTMLAttributes,
 } from 'react'
 
-interface FormFieldProps {
+interface FieldProps {
+  error?: string
+  hint?: string
+  id: string
+  label: string
+  /** Marks the field as optional; unmarked fields are required. */
+  optional?: boolean
+}
+
+interface FormFieldProps extends FieldProps {
   children: ReactNode
-  error?: string
-  hint?: string
-  id: string
-  label: string
-  required?: boolean
 }
 
-interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> {
-  error?: string
-  hint?: string
-  id: string
-  label: string
-}
+interface TextFieldProps
+  extends Omit<InputHTMLAttributes<HTMLInputElement>, 'id'>, FieldProps {}
 
-interface ColorFieldProps extends Omit<
-  InputHTMLAttributes<HTMLInputElement>,
-  'id' | 'type'
-> {
-  error?: string
-  hint?: string
-  id: string
-  label: string
-}
-
-interface SelectFieldProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, 'id'> {
+interface SelectFieldProps
+  extends Omit<SelectHTMLAttributes<HTMLSelectElement>, 'id'>, FieldProps {
   children: ReactNode
-  error?: string
-  hint?: string
-  id: string
-  label: string
 }
 
-interface TextAreaFieldProps extends Omit<
-  TextareaHTMLAttributes<HTMLTextAreaElement>,
-  'id'
-> {
-  error?: string
+interface TextAreaFieldProps
+  extends Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'id'>, FieldProps {}
+
+interface SwitchFieldProps
+  extends Omit<InputHTMLAttributes<HTMLInputElement>, 'id' | 'type'> {
   hint?: string
   id: string
   label: string
@@ -57,30 +44,40 @@ function getDescribedBy(id: string, hint?: string, error?: string): string | und
   return ids.length > 0 ? ids.join(' ') : undefined
 }
 
-function FormField({ children, error, hint, id, label, required }: FormFieldProps) {
+export function FieldMessages({ error, hint, id }: Pick<FieldProps, 'error' | 'hint' | 'id'>) {
   return (
-    <div className="space-y-1.5">
-      <label className="block text-sm font-semibold text-ink" htmlFor={id}>
-        {label}
-        {required ? (
-          <span aria-hidden="true" className="ml-1 text-danger">
-            *
-          </span>
-        ) : null}
-      </label>
-      {children}
+    <>
       {hint ? (
-        <p className="text-xs leading-5 text-ink-muted" id={`${id}-hint`}>
+        <p className="text-[0.8125rem] leading-5 text-ink-muted" id={`${id}-hint`}>
           {hint}
         </p>
       ) : null}
       {error ? (
-        <p className="text-sm leading-6 text-danger" id={`${id}-error`} role="alert">
+        <p className="text-[0.8125rem] leading-5 text-danger" id={`${id}-error`} role="alert">
           {error}
         </p>
       ) : null}
+    </>
+  )
+}
+
+function FormField({ children, error, hint, id, label, optional }: FormFieldProps) {
+  return (
+    <div className="min-w-0 space-y-1.5">
+      <label className="block text-sm font-medium text-ink" htmlFor={id}>
+        {label}
+        {optional ? (
+          <span className="ml-1.5 font-normal text-ink-subtle">(opcional)</span>
+        ) : null}
+      </label>
+      {children}
+      <FieldMessages error={error} hint={hint} id={id} />
     </div>
   )
+}
+
+function joinClassNames(...classNames: (string | undefined)[]): string {
+  return classNames.filter(Boolean).join(' ')
 }
 
 export function TextField({
@@ -89,62 +86,17 @@ export function TextField({
   hint,
   id,
   label,
+  optional,
   ...inputProps
 }: TextFieldProps) {
   return (
-    <FormField
-      error={error}
-      hint={hint}
-      id={id}
-      label={label}
-      required={inputProps.required}
-    >
+    <FormField error={error} hint={hint} id={id} label={label} optional={optional}>
       <input
-        {...inputProps}
         aria-describedby={getDescribedBy(id, hint, error)}
         aria-invalid={error ? true : undefined}
-        className={[
-          'min-h-11 w-full rounded-control border bg-surface px-3.5 text-sm text-ink transition-colors duration-state placeholder:text-ink-subtle hover:border-border-strong focus:border-focus focus:ring-4 focus:ring-brand-soft disabled:cursor-not-allowed disabled:bg-surface-subtle',
-          error ? 'border-danger' : 'border-border',
-          className,
-        ]
-          .filter(Boolean)
-          .join(' ')}
-        id={id}
-      />
-    </FormField>
-  )
-}
-
-export function ColorField({
-  className,
-  error,
-  hint,
-  id,
-  label,
-  ...inputProps
-}: ColorFieldProps) {
-  return (
-    <FormField
-      error={error}
-      hint={hint}
-      id={id}
-      label={label}
-      required={inputProps.required}
-    >
-      <input
         {...inputProps}
-        aria-describedby={getDescribedBy(id, hint, error)}
-        aria-invalid={error ? true : undefined}
-        className={[
-          'block h-11 w-full cursor-pointer rounded-control border bg-surface p-1 transition-colors duration-state hover:border-border-strong focus:border-focus focus:ring-4 focus:ring-brand-soft disabled:cursor-not-allowed disabled:bg-surface-subtle',
-          error ? 'border-danger' : 'border-border',
-          className,
-        ]
-          .filter(Boolean)
-          .join(' ')}
+        className={joinClassNames('field-control', className)}
         id={id}
-        type="color"
       />
     </FormField>
   )
@@ -157,27 +109,16 @@ export function SelectField({
   hint,
   id,
   label,
+  optional,
   ...selectProps
 }: SelectFieldProps) {
   return (
-    <FormField
-      error={error}
-      hint={hint}
-      id={id}
-      label={label}
-      required={selectProps.required}
-    >
+    <FormField error={error} hint={hint} id={id} label={label} optional={optional}>
       <select
         {...selectProps}
         aria-describedby={getDescribedBy(id, hint, error)}
         aria-invalid={error ? true : undefined}
-        className={[
-          'min-h-11 w-full rounded-control border bg-surface px-3.5 text-sm text-ink transition-colors duration-state hover:border-border-strong focus:border-focus focus:ring-4 focus:ring-brand-soft disabled:cursor-not-allowed disabled:bg-surface-subtle',
-          error ? 'border-danger' : 'border-border',
-          className,
-        ]
-          .filter(Boolean)
-          .join(' ')}
+        className={joinClassNames('field-control', className)}
         id={id}
       >
         {children}
@@ -192,29 +133,60 @@ export function TextAreaField({
   hint,
   id,
   label,
+  optional,
   ...textareaProps
 }: TextAreaFieldProps) {
   return (
-    <FormField
-      error={error}
-      hint={hint}
-      id={id}
-      label={label}
-      required={textareaProps.required}
-    >
+    <FormField error={error} hint={hint} id={id} label={label} optional={optional}>
       <textarea
         {...textareaProps}
         aria-describedby={getDescribedBy(id, hint, error)}
         aria-invalid={error ? true : undefined}
-        className={[
-          'min-h-28 w-full resize-y rounded-control border bg-surface px-3.5 py-3 text-sm leading-6 text-ink transition-colors duration-state placeholder:text-ink-subtle hover:border-border-strong focus:border-focus focus:ring-4 focus:ring-brand-soft disabled:cursor-not-allowed disabled:bg-surface-subtle',
-          error ? 'border-danger' : 'border-border',
-          className,
-        ]
-          .filter(Boolean)
-          .join(' ')}
+        className={joinClassNames('field-control min-h-24 resize-y py-2.5 leading-6', className)}
         id={id}
       />
     </FormField>
+  )
+}
+
+export function SwitchField({ hint, id, label, ...inputProps }: SwitchFieldProps) {
+  return (
+    <label
+      className="flex min-h-11 cursor-pointer items-center justify-between gap-4 text-sm font-medium text-ink"
+      htmlFor={id}
+    >
+      <span>
+        {label}
+        {hint ? (
+          <span className="block text-[0.8125rem] font-normal leading-5 text-ink-muted">
+            {hint}
+          </span>
+        ) : null}
+      </span>
+      <span className="relative inline-flex shrink-0 items-center">
+        <input {...inputProps} className="peer sr-only" id={id} type="checkbox" />
+        <span
+          aria-hidden="true"
+          className="h-6 w-10 rounded-full bg-border-strong transition-colors duration-state after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-surface after:shadow-raised after:transition-transform after:duration-state after:content-[''] peer-checked:bg-brand peer-checked:after:translate-x-4 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus peer-disabled:opacity-60"
+        />
+      </span>
+    </label>
+  )
+}
+
+interface ChoiceChipProps
+  extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> {
+  children: ReactNode
+}
+
+/** A checkbox shown as a chip, for short multi-selections such as weekdays. */
+export function ChoiceChip({ children, className, ...inputProps }: ChoiceChipProps) {
+  return (
+    <label className={joinClassNames('relative inline-flex cursor-pointer', className)}>
+      <input {...inputProps} className="peer sr-only" type="checkbox" />
+      <span className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-control border border-border-strong bg-surface px-3.5 text-sm font-medium text-ink-muted transition-colors duration-state hover:border-ink-subtle hover:text-ink peer-checked:border-brand peer-checked:bg-brand-soft peer-checked:text-brand-strong peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus">
+        {children}
+      </span>
+    </label>
   )
 }

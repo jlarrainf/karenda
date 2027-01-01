@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { insforge } from '../lib/insforge/client.ts'
+import { backend } from '../lib/backend/client.ts'
 import type {
   AiEventAnswer,
   AiEventDraft,
@@ -214,7 +214,7 @@ export async function requestAiEventPlan(
   const referenceDate = options.referenceDate?.trim() || getBrowserDate(timeZone)
 
   try {
-    const { data, error } = await insforge.functions.invoke(AI_FUNCTION_SLUG, {
+    const { data, error } = await backend.functions.invoke(AI_FUNCTION_SLUG, {
       body: {
         ...(options.answers
           ? {

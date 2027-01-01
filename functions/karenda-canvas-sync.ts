@@ -1,4 +1,11 @@
-import { createAdminClient, createClient } from 'npm:@insforge/sdk'
+import {
+  allowedOrigins,
+  backendSecretKey,
+  backendUrl,
+  CLIENT_HEADERS,
+  createAdminClient,
+  createClient,
+} from './_shared/backend.ts'
 import { sanitizeCanvasHtml, toWellFormed } from './canvasText.ts'
 import { filterAcademicDetails, normalizeAcademicLocation } from './canvasContent.ts'
 import {
@@ -12,8 +19,8 @@ import {
 } from './canvasAssessment.ts'
 import { cleanCanvasCourseName, formatCanvasResourceWarning, isCanvasResourceMissing } from './canvasWarnings.ts'
 
-const BASE_URL = Deno.env.get('INSFORGE_BASE_URL') ?? ''
-const ADMIN_API_KEY = Deno.env.get('API_KEY') ?? ''
+const BASE_URL = backendUrl()
+const ADMIN_API_KEY = backendSecretKey()
 const CANVAS_BASE_URL = 'https://cursos.canvas.uc.cl'
 const CONTENT_PROCESSING_VERSION = 'academic-details-v3'
 const ENCRYPTION_KEY = Deno.env.get('CANVAS_CREDENTIAL_ENCRYPTION_KEY') ?? ''
@@ -22,12 +29,7 @@ const OPENROUTER_API_KEY = Deno.env.get('OPENROUTER_API_KEY') ?? ''
 const PILOT_OWNER_IDS = new Set(
   (Deno.env.get('CANVAS_PILOT_OWNER_IDS') ?? '').split(',').map((value) => value.trim()).filter(Boolean),
 )
-const ALLOWED_ORIGINS = new Set([
-  'https://5zz5dxgt.insforge.site', 'https://karenda.insforge.site',
-  'http://localhost:5173', 'http://127.0.0.1:5173',
-  // Capacitor serves the bundled Android assets from this fixed origin.
-  'https://localhost',
-])
+const ALLOWED_ORIGINS = allowedOrigins()
 const ACTIVITY_TYPES = CANVAS_ACTIVITY_TYPES
 const SNAPSHOT_FIELDS = [
   'title', 'start_at', 'end_at', 'is_all_day', 'status', 'location',
@@ -82,7 +84,7 @@ class RequestError extends Error {
 function cors(request: Request): HeadersInit {
   const origin = request.headers.get('Origin')
   const headers: Record<string, string> = {
-    'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Karenda-Schedule-Secret',
+    'Access-Control-Allow-Headers': `${CLIENT_HEADERS}, X-Karenda-Schedule-Secret`,
     'Access-Control-Allow-Methods': 'POST, OPTIONS', Vary: 'Origin',
   }
   if (origin && ALLOWED_ORIGINS.has(origin)) headers['Access-Control-Allow-Origin'] = origin
@@ -99,7 +101,7 @@ function adminClient(): Admin {
   if (!BASE_URL || !ADMIN_API_KEY || !ENCRYPTION_KEY) {
     throw new RequestError(503, 'BACKEND_UNAVAILABLE', 'La sincronización con Canvas no está disponible.')
   }
-  return createAdminClient({ baseUrl: BASE_URL, apiKey: ADMIN_API_KEY })
+  return createAdminClient()
 }
 
 function asObject(value: unknown): JsonObject {
@@ -820,7 +822,7 @@ async function getExecutionContext(request: Request): Promise<{ connection: Json
 
   const accessToken = request.headers.get('Authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim()
   if (!accessToken || !BASE_URL) throw new RequestError(401, 'UNAUTHORIZED', 'La sesión web no es válida.')
-  const client = createClient({ baseUrl: BASE_URL, accessToken })
+  const client = createClient({ accessToken })
   const current = await client.auth.getCurrentUser()
   const ownerId = current.data?.user?.id
   if (current.error || !ownerId) throw new RequestError(401, 'UNAUTHORIZED', 'La sesión web no es válida.')

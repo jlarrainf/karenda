@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { Button } from '../../../components/ui/Button.tsx'
 import { EmptyState } from '../../../components/ui/EmptyState.tsx'
 import { SelectField, TextField } from '../../../components/ui/FormField.tsx'
+import { Notice } from '../../../components/ui/Notice.tsx'
+import { SkeletonRows } from '../../../components/ui/SkeletonRows.tsx'
+import { formatDateTime } from '../../../lib/dates/dateLabels.ts'
 import { toAppError } from '../../../services/errors.ts'
 import {
   getKoreaderIntegration,
@@ -32,10 +35,11 @@ interface NewMetricConfig {
   conversionFactor: number
 }
 
-const DATE_FORMATTER = new Intl.DateTimeFormat('es-CL', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-})
+const LINK_STATUS_LABELS: Record<KoreaderHabitLink['status'], string> = {
+  active: 'Activa',
+  paused: 'Pausada',
+  revoked: 'Desvinculada',
+}
 
 function getTodayDate(): string {
   const now = new Date()
@@ -59,11 +63,7 @@ function normalize(value: string | null | undefined): string {
 }
 
 function formatLastSync(value: string | null): string {
-  if (!value) return 'Aún no sincronizado'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime())
-    ? 'Fecha no disponible'
-    : DATE_FORMATTER.format(date)
+  return value ? `último envío ${formatDateTime(value)}` : 'sin envíos todavía'
 }
 
 function inferConversion(
@@ -147,7 +147,7 @@ function linkForMetric(
 
 function metricHabitLabel(habit: Habit | undefined): string {
   return habit
-    ? `${habit.name} · meta ${habit.goalValue} ${habit.unit ?? ''}`.trim()
+    ? `${habit.name}, meta ${habit.goalValue} ${habit.unit ?? ''}`.trim()
     : ''
 }
 
@@ -333,58 +333,32 @@ export function KoreaderStatsSetupPanel({
 
   if (isLoading) {
     return (
-      <section
-        aria-busy="true"
-        className="rounded-panel border border-border bg-surface p-5"
-        role="status"
-      >
-        <p className="text-sm text-ink-muted">Cargando integración con KOReader…</p>
-      </section>
+      <div className="-mx-4 -my-4 sm:-mx-5 sm:-my-5">
+        <SkeletonRows label="Cargando integración con KOReader" rows={2} />
+      </div>
     )
   }
 
   return (
     <section
-      aria-labelledby="koreader-stats-title"
-      className="space-y-5 rounded-panel border border-border bg-surface p-5"
+      aria-label="Estadísticas de KOReader y Anki"
+      className="space-y-6"
     >
-      <div>
-        <p className="text-sm font-semibold uppercase tracking-[0.12em] text-brand">
-          Integración diaria
-        </p>
-        <h2 className="mt-2 text-xl font-bold text-ink" id="koreader-stats-title">
-          Estadísticas de KOReader y Anki
-        </h2>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-ink-muted">
-          Las páginas, horas, libros terminados y cartas revisadas se guardan como
-          registros diarios y alimentan los hábitos asociados. El mes y el año se
-          calculan a partir de esos registros.
-        </p>
-      </div>
+      <p className="max-w-[68ch] text-sm leading-6 text-ink-muted">
+        Las páginas, horas, libros terminados y cartas revisadas se guardan como
+        registros diarios y alimentan los hábitos asociados.
+      </p>
 
-      {error ? (
-        <p
-          aria-live="assertive"
-          className="rounded-control bg-danger-soft px-3 py-2 text-sm text-danger"
-          role="alert"
-        >
-          {error}
-        </p>
-      ) : null}
-      {message ? (
-        <p
-          aria-live="polite"
-          className="rounded-control bg-success-soft px-3 py-2 text-sm text-success"
-          role="status"
-        >
-          {message}
-        </p>
-      ) : null}
+      {error ? <Notice tone="danger">{error}</Notice> : null}
+      {message ? <Notice tone="success">{message}</Notice> : null}
 
       {statsDevices.length === 0 ? (
         <EmptyState
           action={
-            <a className="font-semibold text-brand underline" href="/devices">
+            <a
+              className="font-medium text-brand underline underline-offset-2"
+              href="/devices"
+            >
               Ir a Dispositivos para habilitar estadísticas
             </a>
           }
@@ -409,7 +383,7 @@ export function KoreaderStatsSetupPanel({
           {availableMetrics.length > 0 ? (
             <div className="space-y-4">
               <div>
-                <h3 className="font-semibold text-ink">Métricas pendientes</h3>
+                <h3 className="text-base font-semibold text-ink">Métricas pendientes</h3>
                 <p className="mt-1 text-sm text-ink-muted">
                   Elige un hábito compatible o crea uno nuevo. La creación es opcional
                   por métrica.
@@ -422,11 +396,11 @@ export function KoreaderStatsSetupPanel({
                 )
                 return (
                   <div
-                    className="grid gap-4 rounded-control border border-border p-4 lg:grid-cols-[1.3fr_1fr]"
+                    className="grid gap-x-8 gap-y-4 border-t border-border pt-4 lg:grid-cols-2"
                     key={metric.key}
                   >
                     <div>
-                      <h3 className="font-semibold text-ink">{metric.label}</h3>
+                      <h4 className="text-sm font-medium text-ink">{metric.label}</h4>
                       <p className="mt-1 text-sm leading-6 text-ink-muted">
                         {metric.description}
                       </p>
@@ -494,8 +468,8 @@ export function KoreaderStatsSetupPanel({
 
           {links.length > 0 ? (
             <div className="space-y-3">
-              <h3 className="font-semibold text-ink">Métricas vinculadas</h3>
-              <ul className="divide-y divide-border rounded-control border border-border">
+              <h3 className="text-base font-semibold text-ink">Métricas vinculadas</h3>
+              <ul className="divide-y divide-border border-y border-border">
                 {links.map((link) => {
                   const metric = KOREADER_METRICS.find(
                     (item) => item.key === link.metricKey,
@@ -503,30 +477,24 @@ export function KoreaderStatsSetupPanel({
                   const habit = habits.find((item) => item.id === link.habitId)
                   return (
                     <li
-                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2"
                       key={link.id}
                     >
-                      <div>
-                        <p className="font-semibold text-ink">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-ink">
                           {metric?.label ?? link.metricKey}
                         </p>
-                        <p className="text-sm text-ink-muted">
-                          {habit?.name ?? 'Hábito no disponible'} · Último envío:{' '}
+                        <p className="text-[0.8125rem] leading-5 text-ink-muted">
+                          {habit?.name ?? 'Hábito no disponible'},{' '}
                           {formatLastSync(link.lastSyncedAt)}
                         </p>
                       </div>
-                      <div className="flex items-center gap-3">
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${link.status === 'active' ? 'bg-success-soft text-success' : link.status === 'revoked' ? 'bg-danger-soft text-danger' : 'bg-warning-soft text-warning'}`}
-                        >
-                          {link.status === 'active'
-                            ? 'Activa'
-                            : link.status === 'revoked'
-                              ? 'Revocada'
-                              : 'Pausada'}
+                      <div className="flex items-center gap-2">
+                        <span className="text-[0.8125rem] text-ink-muted">
+                          {LINK_STATUS_LABELS[link.status]}
                         </span>
                         {link.status !== 'revoked' ? (
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center">
                             <Button
                               onClick={() =>
                                 void handleStatusChange(

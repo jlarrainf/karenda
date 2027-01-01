@@ -1,46 +1,61 @@
 import { useState, type FormEvent } from 'react'
-import type { NoteTarget } from '../../../types/domain.ts'
 import { Button } from '../../../components/ui/Button.tsx'
-import { TextAreaField, TextField } from '../../../components/ui/FormField.tsx'
+import {
+  SelectField,
+  TextAreaField,
+  TextField,
+} from '../../../components/ui/FormField.tsx'
+import { Notice } from '../../../components/ui/Notice.tsx'
+import { SegmentedControl } from '../../../components/ui/SegmentedControl.tsx'
 import { noteInputSchema } from '../../../services/validation.ts'
 import type { NoteDraft, NoteSaveStatus } from '../../../stores/noteStore.ts'
+import type { NoteTarget, PersonalGroup, Subject } from '../../../types/domain.ts'
 import { MarkdownRenderer } from './MarkdownRenderer.tsx'
 
 interface NoteEditorProps {
   draft: NoteDraft
   error: string | null
   isEditing: boolean
-  saveStatus: NoteSaveStatus
-  target: NoteTarget
-  targetLabel: string
   onCancel: () => void
   onChange: (field: keyof NoteDraft, value: string) => void
-  onDelete?: () => void
   onSave: () => Promise<void>
+  /** Only a new note can choose where it belongs. */
+  onTargetChange?: (target: NoteTarget | null) => void
+  personalGroups: Pick<PersonalGroup, 'id' | 'name'>[]
+  saveStatus: NoteSaveStatus
+  subjects: Pick<Subject, 'id' | 'name'>[]
+  target: NoteTarget | null
+  targetLabel?: string
 }
 
 interface NoteFieldErrors {
   contentMarkdown?: string
+  target?: string
   title?: string
 }
 
-function getFieldErrors(target: NoteTarget, draft: NoteDraft): NoteFieldErrors {
+const MODE_OPTIONS = [
+  { label: 'Escribir', value: 'write' },
+  { label: 'Vista previa', value: 'preview' },
+] as const
+
+function getFieldErrors(target: NoteTarget | null, draft: NoteDraft): NoteFieldErrors {
   const result = noteInputSchema.safeParse({
     contentMarkdown: draft.contentMarkdown,
-    targetId: target.targetId,
-    targetType: target.targetType,
+    targetId: target?.targetId,
+    targetType: target?.targetType,
     title: draft.title,
   })
 
-  if (result.success) {
-    return {}
-  }
+  if (result.success) return {}
 
   return result.error.issues.reduce<NoteFieldErrors>((errors, issue) => {
     const field = issue.path[0]
 
     if (field === 'title' || field === 'contentMarkdown') {
       errors[field] ??= issue.message
+    } else {
+      errors.target = 'Elige una asignatura o un grupo personal.'
     }
 
     return errors
@@ -51,15 +66,17 @@ export function NoteEditor({
   draft,
   error,
   isEditing,
-  saveStatus,
-  target,
-  targetLabel,
   onCancel,
   onChange,
-  onDelete,
   onSave,
+  onTargetChange,
+  personalGroups,
+  saveStatus,
+  subjects,
+  target,
+  targetLabel,
 }: NoteEditorProps) {
-  const [isPreview, setIsPreview] = useState(false)
+  const [mode, setMode] = useState<'preview' | 'write'>('write')
   const [fieldErrors, setFieldErrors] = useState<NoteFieldErrors>({})
   const isSaving = saveStatus === 'saving'
 
@@ -68,12 +85,23 @@ export function NoteEditor({
     onChange(field, value)
   }
 
+  const handleTargetChange = (value: string) => {
+    const [targetType, targetId] = value.split(':')
+    setFieldErrors((errors) => ({ ...errors, target: undefined }))
+    onTargetChange?.(
+      targetId && (targetType === 'subject' || targetType === 'personal_group')
+        ? { targetId, targetType }
+        : null,
+    )
+  }
+
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const nextFieldErrors = getFieldErrors(target, draft)
 
     if (Object.keys(nextFieldErrors).length > 0) {
       setFieldErrors(nextFieldErrors)
+      setMode('write')
       return
     }
 
@@ -81,128 +109,114 @@ export function NoteEditor({
   }
 
   return (
-    <section
+    <form
+      aria-busy={isSaving}
       aria-labelledby="note-editor-title"
-      className="rounded-panel border border-border bg-surface p-5 sm:p-6"
+      className="flex h-full flex-col gap-5 p-5 sm:p-7"
+      noValidate
+      onSubmit={handleSubmit}
     >
-      <form
-        aria-busy={isSaving}
-        className="space-y-5"
-        noValidate
-        onSubmit={handleSubmit}
-      >
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h2
-              className="text-xl font-bold tracking-tight text-ink"
-              id="note-editor-title"
-            >
-              {isEditing ? 'Editar nota' : 'Nueva nota'}
-            </h2>
-            <p className="mt-2 text-sm leading-6 text-ink-muted">
-              Destino: <span className="font-semibold text-ink">{targetLabel}</span>
-            </p>
-          </div>
-          <div aria-label="Modo de nota" className="flex gap-2" role="group">
-            <Button
-              aria-pressed={!isPreview}
-              onClick={() => setIsPreview(false)}
-              type="button"
-              variant={!isPreview ? 'primary' : 'secondary'}
-            >
-              Editar
-            </Button>
-            <Button
-              aria-pressed={isPreview}
-              onClick={() => setIsPreview(true)}
-              type="button"
-              variant={isPreview ? 'primary' : 'secondary'}
-            >
-              Vista previa
-            </Button>
-          </div>
-        </div>
-
-        {error ? (
-          <p
-            aria-live="assertive"
-            className="rounded-control bg-danger-soft px-3 py-2 text-sm leading-6 text-danger"
-            role="alert"
-          >
-            {error}
-          </p>
-        ) : null}
-
-        {isPreview ? (
-          <div
-            aria-label="Vista previa de la nota"
-            className="min-h-80 rounded-control border border-border bg-surface-subtle p-4 sm:p-5"
-          >
-            <h3 className="break-words text-2xl font-bold tracking-tight text-ink">
-              {draft.title || 'Sin título'}
-            </h3>
-            <div className="mt-5 border-t border-border pt-5">
-              {draft.contentMarkdown.trim() ? (
-                <MarkdownRenderer content={draft.contentMarkdown} />
-              ) : (
-                <p className="text-sm text-ink-muted">
-                  Escribe contenido Markdown para ver la vista previa.
-                </p>
-              )}
-            </div>
-          </div>
-        ) : (
-          <>
-            <TextField
-              autoComplete="off"
-              error={fieldErrors.title}
-              id="note-title"
-              label="Título"
-              maxLength={240}
-              onChange={(event) => handleFieldChange('title', event.target.value)}
-              required
-              value={draft.title}
-            />
-            <TextAreaField
-              error={fieldErrors.contentMarkdown}
-              hint="Puedes usar encabezados, listas, enlaces, código, tablas y fórmulas entre $...$ o $$...$$."
-              id="note-content"
-              label="Contenido Markdown"
-              maxLength={100000}
-              onChange={(event) =>
-                handleFieldChange('contentMarkdown', event.target.value)
-              }
-              required
-              rows={16}
-              value={draft.contentMarkdown}
-            />
-          </>
-        )}
-
-        {saveStatus === 'saved' ? (
-          <p
-            aria-live="polite"
-            className="text-sm font-semibold text-success"
-            role="status"
-          >
-            Nota guardada.
-          </p>
-        ) : null}
-
-        <div className="flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:justify-end">
-          {onDelete ? (
-            <Button disabled={isSaving} onClick={onDelete} variant="danger">
-              Eliminar nota
-            </Button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold text-ink" id="note-editor-title">
+            {isEditing ? 'Editar nota' : 'Nueva nota'}
+          </h2>
+          {!onTargetChange && targetLabel ? (
+            <p className="text-sm leading-6 text-ink-muted">{targetLabel}</p>
           ) : null}
-          <Button disabled={isSaving} onClick={onCancel} variant="ghost">
-            {isEditing ? 'Cancelar edición' : 'Limpiar'}
-          </Button>
-          <Button isLoading={isSaving} loadingLabel="Guardando…" type="submit">
-            Guardar nota
-          </Button>
         </div>
-      </form>
-    </section>
+        <SegmentedControl
+          label="Modo de nota"
+          onChange={setMode}
+          options={MODE_OPTIONS}
+          value={mode}
+        />
+      </div>
+
+      {error ? <Notice tone="danger">{error}</Notice> : null}
+
+      {mode === 'preview' ? (
+        <div aria-label="Vista previa de la nota" className="min-h-80 flex-1" role="group">
+          <h3 className="break-words text-title font-semibold leading-8 text-ink">
+            {draft.title || 'Sin título'}
+          </h3>
+          {draft.contentMarkdown.trim() ? (
+            <MarkdownRenderer
+              className="mt-5 max-w-[70ch] text-base"
+              content={draft.contentMarkdown}
+            />
+          ) : (
+            <p className="mt-3 text-sm text-ink-muted">
+              Escribe algo para ver cómo quedará.
+            </p>
+          )}
+        </div>
+      ) : (
+        <>
+          {onTargetChange ? (
+            <SelectField
+              error={fieldErrors.target}
+              id="note-target"
+              label="Asignatura o grupo"
+              onChange={(event) => handleTargetChange(event.target.value)}
+              required
+              value={target ? `${target.targetType}:${target.targetId}` : ''}
+            >
+              <option value="">Elige dónde guardarla</option>
+              {subjects.length > 0 ? (
+                <optgroup label="Asignaturas">
+                  {subjects.map((subject) => (
+                    <option key={subject.id} value={`subject:${subject.id}`}>
+                      {subject.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
+              {personalGroups.length > 0 ? (
+                <optgroup label="Grupos personales">
+                  {personalGroups.map((group) => (
+                    <option key={group.id} value={`personal_group:${group.id}`}>
+                      {group.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
+            </SelectField>
+          ) : null}
+          <TextField
+            autoComplete="off"
+            error={fieldErrors.title}
+            id="note-title"
+            label="Título"
+            maxLength={240}
+            onChange={(event) => handleFieldChange('title', event.target.value)}
+            required
+            value={draft.title}
+          />
+          <TextAreaField
+            error={fieldErrors.contentMarkdown}
+            hint="Acepta Markdown: encabezados, listas, enlaces, código, tablas y fórmulas entre $...$ o $$...$$."
+            id="note-content"
+            label="Contenido"
+            maxLength={100000}
+            onChange={(event) =>
+              handleFieldChange('contentMarkdown', event.target.value)
+            }
+            required
+            rows={10}
+            value={draft.contentMarkdown}
+          />
+        </>
+      )}
+
+      <div className="mt-auto flex flex-wrap justify-end gap-2 border-t border-border pt-4">
+        <Button disabled={isSaving} onClick={onCancel} variant="ghost">
+          Cancelar
+        </Button>
+        <Button isLoading={isSaving} loadingLabel="Guardando…" type="submit">
+          Guardar nota
+        </Button>
+      </div>
+    </form>
   )
 }

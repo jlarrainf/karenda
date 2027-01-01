@@ -1,5 +1,5 @@
-import { insforge } from '../lib/insforge/client.ts'
-import { runInsForge, runInsForgeAction } from './errors.ts'
+import { backend } from '../lib/backend/client.ts'
+import { runBackend, runBackendAction } from './errors.ts'
 import type {
   CreatedPairingCode,
   CreatedDeviceToken,
@@ -22,9 +22,9 @@ function invoke<T>(
   body: Record<string, unknown> | undefined,
   fallback: string,
 ) {
-  return runInsForge(
+  return runBackend(
     () =>
-      insforge.functions.invoke<T>(DEVICE_TOKEN_FUNCTION, {
+      backend.functions.invoke<T>(DEVICE_TOKEN_FUNCTION, {
         ...(body ? { body } : {}),
         method,
       }),
@@ -63,9 +63,9 @@ export function createDevicePairingCode(
 }
 
 export function enableDeviceEventStatus(tokenId: string): Promise<void> {
-  return runInsForgeAction(
+  return runBackendAction(
     () =>
-      insforge.functions.invoke<DeviceTokenActionResponse>(DEVICE_TOKEN_FUNCTION, {
+      backend.functions.invoke<DeviceTokenActionResponse>(DEVICE_TOKEN_FUNCTION, {
         body: { action: 'enable_event_status', token_id: tokenId },
         method: 'POST',
       }),
@@ -74,9 +74,9 @@ export function enableDeviceEventStatus(tokenId: string): Promise<void> {
 }
 
 export function disableDeviceEventStatus(tokenId: string): Promise<void> {
-  return runInsForgeAction(
+  return runBackendAction(
     () =>
-      insforge.functions.invoke<DeviceTokenActionResponse>(DEVICE_TOKEN_FUNCTION, {
+      backend.functions.invoke<DeviceTokenActionResponse>(DEVICE_TOKEN_FUNCTION, {
         body: { action: 'disable_event_status', token_id: tokenId },
         method: 'POST',
       }),
@@ -85,9 +85,9 @@ export function disableDeviceEventStatus(tokenId: string): Promise<void> {
 }
 
 export function revokeDeviceToken(tokenId: string): Promise<void> {
-  return runInsForgeAction(
+  return runBackendAction(
     () =>
-      insforge.functions.invoke<DeviceTokenActionResponse>(DEVICE_TOKEN_FUNCTION, {
+      backend.functions.invoke<DeviceTokenActionResponse>(DEVICE_TOKEN_FUNCTION, {
         body: { action: 'revoke', token_id: tokenId },
         method: 'POST',
       }),

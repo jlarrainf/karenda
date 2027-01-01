@@ -14,7 +14,22 @@ import {
 import { requestAiEventPlan } from '../../../services/aiEventService.ts'
 import { Button } from '../../../components/ui/Button.tsx'
 import { TextAreaField } from '../../../components/ui/FormField.tsx'
+import { Notice } from '../../../components/ui/Notice.tsx'
+import { Sheet, SheetFooter } from '../../../components/ui/Sheet.tsx'
+import { formatDate, formatTime } from '../../../lib/dates/dateLabels.ts'
+import { getLocalDateKey } from '../../../lib/dates/dateUtils.ts'
+import { AiModeSwitch, type AiMode } from '../../ai/components/AiModeSwitch.tsx'
+import {
+  AiQuestionFields,
+  type AiQuestionAnswer,
+} from '../../ai/components/AiQuestionFields.tsx'
 import { EventForm } from './EventForm.tsx'
+
+const EMPTY_ANSWER: AiQuestionAnswer = {
+  noPreference: false,
+  optionId: null,
+  otherText: '',
+}
 
 const reviewFlagLabels: Record<AiReviewFlag, string> = {
   missing_subject: 'Falta asignar una asignatura.',
@@ -53,26 +68,23 @@ function normalizeGroupName(value: string): string {
 }
 
 function formatDraftDate(input: EventInput): string {
-  if (input.isAllDay) {
-    return input.endAt
-      ? `${input.startAt} a ${input.endAt} · Todo el día`
-      : `${input.startAt} · Todo el día`
+  const isAllDay = input.isAllDay ?? false
+  const startKey = getLocalDateKey(input.startAt, isAllDay)
+  const endKey = input.endAt ? getLocalDateKey(input.endAt, isAllDay) : startKey
+  const start = formatDate(startKey)
+
+  if (isAllDay) {
+    return endKey > startKey
+      ? `${start} al ${formatDate(endKey)}, todo el día`
+      : `${start}, todo el día`
   }
 
-  const start = new Date(input.startAt)
-  const end = input.endAt ? new Date(input.endAt) : null
-  const formatter = new Intl.DateTimeFormat('es-CL', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  })
+  const startLabel = `${start}, ${formatTime(input.startAt)}`
+  if (!input.endAt) return startLabel
 
-  if (Number.isNaN(start.getTime())) {
-    return input.startAt
-  }
-
-  return end && !Number.isNaN(end.getTime())
-    ? `${formatter.format(start)} a ${formatter.format(end)}`
-    : formatter.format(start)
+  return endKey > startKey
+    ? `${startLabel} al ${formatDate(endKey)}, ${formatTime(input.endAt)}`
+    : `${startLabel} – ${formatTime(input.endAt)}`
 }
 
 function getRelationLabel(
@@ -130,14 +142,12 @@ export function AiEventPromptPanel({
   subjects,
 }: AiEventPromptPanelProps) {
   const [prompt, setPrompt] = useState('')
-  const [mode, setMode] = useState<'quick' | 'guided'>('quick')
+  const [mode, setMode] = useState<AiMode>('quick')
   const [drafts, setDrafts] = useState<AiEventDraft[]>([])
   const [questionSet, setQuestionSet] = useState<AiEventQuestionSet | null>(null)
   const [questionIndex, setQuestionIndex] = useState(0)
   const [answers, setAnswers] = useState<AiEventAnswer[]>([])
-  const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null)
-  const [otherText, setOtherText] = useState('')
-  const [noPreference, setNoPreference] = useState(false)
+  const [answer, setAnswer] = useState<AiQuestionAnswer>(EMPTY_ANSWER)
   const [editingDraftId, setEditingDraftId] = useState<string | null>(null)
   const [isGenerating, setIsGenerating] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
@@ -217,9 +227,7 @@ export function AiEventPromptPanel({
         setQuestionSet(plan)
         setQuestionIndex(0)
         setAnswers([])
-        setSelectedOptionId(null)
-        setOtherText('')
-        setNoPreference(false)
+        setAnswer(EMPTY_ANSWER)
       }
     } catch (generationError) {
       setDrafts([])
@@ -237,7 +245,7 @@ export function AiEventPromptPanel({
       return
     }
 
-    if (!noPreference && !selectedOptionId && !otherText.trim()) {
+    if (!answer.noPreference && !answer.optionId && !answer.otherText.trim()) {
       setError('Selecciona una alternativa, escribe otra respuesta o elige «No me importa».')
       return
     }
@@ -245,9 +253,9 @@ export function AiEventPromptPanel({
     const nextAnswers = [
       ...answers,
       {
-        noPreference,
-        optionId: selectedOptionId,
-        otherText: otherText.trim() || null,
+        noPreference: answer.noPreference,
+        optionId: answer.optionId,
+        otherText: answer.otherText.trim() || null,
         questionId: currentQuestion.id,
       },
     ]
@@ -255,9 +263,7 @@ export function AiEventPromptPanel({
     if (questionIndex < questionSet.questions.length - 1) {
       setAnswers(nextAnswers)
       setQuestionIndex((index) => index + 1)
-      setSelectedOptionId(null)
-      setOtherText('')
-      setNoPreference(false)
+      setAnswer(EMPTY_ANSWER)
       setError(null)
       return
     }
@@ -422,14 +428,18 @@ export function AiEventPromptPanel({
     setSuccessMessage(null)
   }
 
-  return (
-    <aside
-      aria-label="Agregar eventos con IA"
-      className="rounded-panel border border-border bg-surface p-5 sm:p-6"
-    >
-      {editingDraft ? (
+  const needsCatalogConfirmation =
+    (proposedGroupNames.length > 0 || proposedSubjectNames.length > 0) &&
+    !hasConfirmedNewGroups
+
+  if (editingDraft) {
+    return (
+      <Sheet
+        key="edit-draft"
+        onClose={() => setEditingDraftId(null)}
+        title="Revisar evento"
+      >
         <EventForm
-          heading="Revisar evento"
           initialInput={editingDraft.input}
           isLoading={isSaving}
           kind={editingDraft.input.kind}
@@ -439,285 +449,205 @@ export function AiEventPromptPanel({
           subjects={subjects}
           submitLabel="Aplicar cambios"
         />
-      ) : currentQuestion && questionSet ? (
-        <div className="space-y-6" role="dialog" aria-labelledby="ai-event-question-title">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-brand">
-              Pregunta {questionIndex + 1} de {questionSet.questions.length}
-            </p>
-            <h2 className="mt-2 text-xl font-bold tracking-tight text-ink" id="ai-event-question-title">
-              {currentQuestion.question}
-            </h2>
+      </Sheet>
+    )
+  }
+
+  if (currentQuestion && questionSet) {
+    const isLastQuestion = questionIndex === questionSet.questions.length - 1
+
+    return (
+      <Sheet key="questions" onClose={onCancel} title="Agregar eventos con IA">
+        <AiQuestionFields
+          answer={answer}
+          onChange={setAnswer}
+          position={questionIndex + 1}
+          question={currentQuestion}
+          total={questionSet.questions.length}
+        />
+
+        {error ? (
+          <Notice className="mt-5" tone="danger">
+            {error}
+          </Notice>
+        ) : null}
+
+        <SheetFooter>
+          <Button disabled={isGenerating} onClick={onCancel} variant="ghost">
+            Cancelar
+          </Button>
+          <Button
+            isLoading={isGenerating}
+            loadingLabel="Preparando eventos…"
+            onClick={() => void handleSubmitQuestion()}
+          >
+            {isLastQuestion ? 'Preparar eventos' : 'Continuar'}
+          </Button>
+        </SheetFooter>
+      </Sheet>
+    )
+  }
+
+  return (
+    <Sheet key="prompt" onClose={onCancel} title="Agregar eventos con IA">
+      <form
+        aria-busy={isGenerating}
+        className="space-y-5"
+        id="ai-event-prompt-form"
+        onSubmit={(event) => void handleGenerate(event)}
+      >
+        <TextAreaField
+          className="min-h-32"
+          data-initial-focus
+          disabled={isBusy}
+          hint="La descripción se procesa de forma temporal para preparar borradores; revisa todo antes de guardar."
+          id="ai-event-prompt"
+          label="Describe tus eventos"
+          maxLength={4000}
+          onChange={(event) => setPrompt(event.target.value)}
+          placeholder="El viernes tengo un control de cálculo a las 10:00 y el sábado una cita médica a las 9:30…"
+          value={prompt}
+        />
+
+        <AiModeSwitch
+          descriptions={{
+            guided: 'Te hago preguntas para asociar mejor cada evento.',
+            quick: 'Propongo las relaciones a partir de tu descripción.',
+          }}
+          disabled={isBusy}
+          mode={mode}
+          onToggle={() => {
+            setMode((current) => (current === 'quick' ? 'guided' : 'quick'))
+            setError(null)
+            setQuestionSet(null)
+            setDrafts([])
+          }}
+        />
+      </form>
+
+      <div className="mt-5 space-y-3 empty:hidden">
+        {error ? <Notice tone="danger">{error}</Notice> : null}
+        {successMessage ? <Notice tone="success">{successMessage}</Notice> : null}
+        {hasGenerated && !isGenerating && drafts.length === 0 && !error ? (
+          <Notice>
+            No se encontraron eventos. Prueba con fechas, horarios o títulos más concretos.
+          </Notice>
+        ) : null}
+      </div>
+
+      {drafts.length > 0 ? (
+        <section aria-labelledby="ai-event-drafts-title" className="mt-7">
+          <div className="flex items-baseline justify-between gap-4">
+            <h3 className="text-base font-semibold text-ink" id="ai-event-drafts-title">
+              Revisa tus borradores
+            </h3>
+            <span className="text-sm text-ink-muted">
+              {drafts.length} {drafts.length === 1 ? 'evento' : 'eventos'}
+            </span>
           </div>
 
-          <div className="grid gap-2">
-            {currentQuestion.options.map((option) => (
-              <button
-                aria-pressed={selectedOptionId === option.id && !noPreference}
-                className={`min-h-11 rounded-control border px-4 py-3 text-left text-sm font-semibold focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft ${selectedOptionId === option.id && !noPreference ? 'border-brand bg-brand-soft text-brand' : 'border-border text-ink hover:bg-surface-subtle'}`}
-                key={option.id}
-                onClick={() => {
-                  setSelectedOptionId(option.id)
-                  setOtherText('')
-                  setNoPreference(false)
-                }}
-                type="button"
-              >
-                {option.label}
-              </button>
-            ))}
+          <ol className="mt-3 divide-y divide-border rounded-panel border border-border">
+            {drafts.map((draft) => {
+              const reviewMessages = getReviewMessages(draft.reviewFlags)
+              const validationError = validationErrors.get(draft.draftId)
 
-            {currentQuestion.allowsOther ? (
-              <>
-                <button
-                  aria-pressed={selectedOptionId === null && Boolean(otherText) && !noPreference}
-                  className={`min-h-11 rounded-control border px-4 py-3 text-left text-sm font-semibold focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft ${selectedOptionId === null && otherText && !noPreference ? 'border-brand bg-brand-soft text-brand' : 'border-border text-ink hover:bg-surface-subtle'}`}
-                  onClick={() => {
-                    setSelectedOptionId(null)
-                    setNoPreference(false)
-                  }}
-                  type="button"
-                >
-                  Otro
-                </button>
-                <input
-                  aria-label="Otra respuesta"
-                  className="min-h-11 rounded-control border border-border bg-surface px-3 text-sm text-ink"
-                  onChange={(event) => {
-                    setOtherText(event.target.value)
-                    setSelectedOptionId(null)
-                    setNoPreference(false)
-                  }}
-                  placeholder="Escribe tu respuesta"
-                  value={otherText}
-                />
-              </>
-            ) : null}
+              return (
+                <li className="px-4 pb-2 pt-3.5" key={draft.draftId}>
+                  <p className="font-medium text-ink">{draft.input.title}</p>
+                  <p className="mt-0.5 text-sm leading-6 text-ink-muted">
+                    {formatDraftDate(draft.input)}
+                    <br />
+                    {getRelationLabel(draft, subjects, personalGroups)}
+                    {draft.input.status === 'completed' ? ', completado' : ''}
+                  </p>
 
-            <button
-              aria-pressed={noPreference}
-              className={`min-h-11 rounded-control border px-4 py-3 text-left text-sm font-semibold focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft ${noPreference ? 'border-brand bg-brand-soft text-brand' : 'border-border text-ink hover:bg-surface-subtle'}`}
-              onClick={() => {
-                setNoPreference(true)
-                setSelectedOptionId(null)
-                setOtherText('')
-              }}
-              type="button"
-            >
-              No me importa
-            </button>
-          </div>
+                  {reviewMessages.length > 0 ? (
+                    <p className="mt-1.5 text-sm leading-6 text-warning">
+                      {reviewMessages.join(' ')}
+                    </p>
+                  ) : null}
+                  {validationError ? (
+                    <p className="mt-1.5 text-sm leading-6 text-danger" role="alert">
+                      {validationError}
+                    </p>
+                  ) : null}
 
-          {error ? (
-            <p aria-live="assertive" className="rounded-control bg-danger-soft px-4 py-3 text-sm leading-6 text-danger" role="alert">
-              {error}
+                  <div className="-ml-3 mt-1 flex flex-wrap">
+                    <Button
+                      aria-label={`Editar borrador ${draft.input.title}`}
+                      className="px-3 text-brand-strong"
+                      disabled={isBusy}
+                      onClick={() => setEditingDraftId(draft.draftId)}
+                      variant="ghost"
+                    >
+                      Editar
+                    </Button>
+                    <Button
+                      aria-label={`Quitar borrador ${draft.input.title}`}
+                      className="px-3"
+                      disabled={isBusy}
+                      onClick={() => handleRemoveDraft(draft.draftId)}
+                      variant="ghost"
+                    >
+                      Quitar
+                    </Button>
+                    {draft.newPersonalGroupName ? (
+                      <Button
+                        aria-label={`No crear grupo para ${draft.input.title}`}
+                        className="px-3"
+                        disabled={isBusy}
+                        onClick={() => handleUseNoGroup(draft.draftId)}
+                        variant="ghost"
+                      >
+                        Usar sin grupo
+                      </Button>
+                    ) : null}
+                  </div>
+                </li>
+              )
+            })}
+          </ol>
+
+          {proposedSubjectNames.length > 0 ? (
+            <p className="mt-3 text-sm leading-6 text-warning">
+              Al guardar se crearán, previa confirmación, las asignaturas:{' '}
+              {proposedSubjectNames.map((name) => `«${name}»`).join(', ')}.
             </p>
           ) : null}
-
-          <div className="flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:justify-end">
-            <Button disabled={isGenerating} onClick={onCancel} variant="ghost">
-              Cancelar
-            </Button>
-            <Button isLoading={isGenerating} loadingLabel="Preparando eventos…" onClick={() => void handleSubmitQuestion()}>
-              {questionIndex === questionSet.questions.length - 1 ? 'Preparar eventos' : 'Continuar'}
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-6">
-          <div>
-            <h2 className="text-xl font-bold tracking-tight text-ink">
-              Agregar eventos con IA
-            </h2>
-            <p className="mt-2 text-sm leading-6 text-ink-muted">
-              Describe uno o varios compromisos y recibirás borradores para revisar.
-            </p>
-          </div>
-
-          <div aria-label="Modo de creación" className="flex flex-wrap items-center justify-between gap-4 rounded-control border border-border bg-surface-subtle px-4 py-3">
-            <div>
-              <p className="text-sm font-semibold text-ink">Modo de creación</p>
-              <p className="text-xs leading-5 text-ink-muted">
-                {mode === 'guided'
-                  ? 'Responde preguntas para asociar mejor cada evento.'
-                  : 'La IA propone relaciones a partir de tu descripción.'}
-              </p>
-            </div>
-            <button
-              aria-checked={mode === 'guided'}
-              aria-label={`Cambiar entre creación rápida y guiada (actual: ${mode === 'guided' ? 'Guiada' : 'Rápida'})`}
-              className="relative flex h-10 w-32 shrink-0 items-center rounded-control border-2 border-brand bg-surface px-1 text-xs font-bold focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft"
-              onClick={() => {
-                setMode((current) => (current === 'quick' ? 'guided' : 'quick'))
-                setError(null)
-                setQuestionSet(null)
-                setDrafts([])
-              }}
-              role="switch"
-              type="button"
-            >
-              <span aria-hidden="true" className={`absolute inset-y-1 w-[3.75rem] rounded-control bg-brand transition-transform duration-state ${mode === 'guided' ? 'translate-x-[3.75rem]' : 'translate-x-0'}`} />
-              <span className={`relative z-10 w-1/2 text-center ${mode === 'quick' ? 'text-surface' : 'text-ink-muted'}`}>Rápida</span>
-              <span className={`relative z-10 w-1/2 text-center ${mode === 'guided' ? 'text-surface' : 'text-ink-muted'}`}>Guiada</span>
-            </button>
-          </div>
-
-          <form aria-busy={isGenerating} onSubmit={(event) => void handleGenerate(event)}>
-            <TextAreaField
-              disabled={isBusy}
-              id="ai-event-prompt"
-              label="Describe tus eventos"
-              maxLength={4000}
-              onChange={(event) => setPrompt(event.target.value)}
-              placeholder="El viernes tengo un control de cálculo a las 10:00 y el sábado una cita médica a las 9:30…"
-              value={prompt}
-              hint="La descripción se procesa de forma temporal para preparar borradores; revisa todo antes de guardar."
-            />
-            <div className="mt-5 flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:justify-end">
-              <Button disabled={isBusy} onClick={onCancel} variant="ghost">
-                Cancelar
-              </Button>
-              <Button
-                isLoading={isGenerating}
-                loadingLabel="Preparando borradores…"
-                type="submit"
-              >
-                Preparar borradores
-              </Button>
-            </div>
-          </form>
-
-          {error ? (
-            <p aria-live="assertive" className="rounded-control bg-danger-soft px-4 py-3 text-sm leading-6 text-danger" role="alert">
-              {error}
+          {proposedGroupNames.length > 0 ? (
+            <p className="mt-3 text-sm leading-6 text-warning">
+              Al guardar se crearán, previa confirmación, los grupos personales:{' '}
+              {proposedGroupNames.map((name) => `«${name}»`).join(', ')}.
             </p>
           ) : null}
+        </section>
+      ) : null}
 
-          {successMessage ? (
-            <p aria-live="polite" className="rounded-control bg-success-soft px-4 py-3 text-sm leading-6 text-success" role="status">
-              {successMessage}
-            </p>
-          ) : null}
-
-          {hasGenerated && !isGenerating && drafts.length === 0 && !error ? (
-            <p aria-live="polite" className="text-sm leading-6 text-ink-muted">
-              No se encontraron eventos. Prueba con fechas, horarios o títulos más concretos.
-            </p>
-          ) : null}
-
-          {drafts.length > 0 ? (
-            <section aria-labelledby="ai-event-drafts-title" className="space-y-4">
-              <div className="flex items-baseline justify-between gap-4 border-t border-border pt-5">
-                <h3 className="text-lg font-semibold text-ink" id="ai-event-drafts-title">
-                  Revisa tus borradores
-                </h3>
-                <span className="text-sm text-ink-muted">
-                  {drafts.length} {drafts.length === 1 ? 'evento' : 'eventos'}
-                </span>
-              </div>
-
-              <ol className="divide-y divide-border border-y border-border">
-                {drafts.map((draft) => {
-                  const reviewMessages = getReviewMessages(draft.reviewFlags)
-                  const validationError = validationErrors.get(draft.draftId)
-
-                  return (
-                    <li className="space-y-3 py-4 first:pt-0 last:pb-0" key={draft.draftId}>
-                      <div>
-                        <p className="font-semibold text-ink">{draft.input.title}</p>
-                        <p className="mt-1 text-sm leading-6 text-ink-muted">
-                          {draft.input.kind === 'academic' ? 'Académico' : 'Personal'} ·{' '}
-                          {getRelationLabel(draft, subjects, personalGroups)} ·{' '}
-                          {formatDraftDate(draft.input)} ·{' '}
-                          {draft.input.status === 'completed' ? 'Completado' : 'Pendiente'}
-                        </p>
-                      </div>
-
-                      {reviewMessages.length > 0 ? (
-                        <p className="text-sm leading-6 text-warning" role="status">
-                          {reviewMessages.join(' ')}
-                        </p>
-                      ) : null}
-
-                      {validationError ? (
-                        <p className="text-sm leading-6 text-danger" role="alert">
-                          {validationError}
-                        </p>
-                      ) : null}
-
-                      {draft.newSubjectName ? (
-                        <p className="text-sm leading-6 text-warning" role="status">
-                          Se propondrá crear la asignatura «{draft.newSubjectName}» al guardar.
-                        </p>
-                      ) : null}
-
-                      {draft.newPersonalGroupName ? (
-                        <p className="text-sm leading-6 text-warning" role="status">
-                          Se propondrá crear el grupo «{draft.newPersonalGroupName}» al guardar.
-                        </p>
-                      ) : null}
-
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          aria-label={`Editar borrador ${draft.input.title}`}
-                          disabled={isBusy}
-                          onClick={() => setEditingDraftId(draft.draftId)}
-                          variant="secondary"
-                        >
-                          Editar
-                        </Button>
-                        <Button
-                          aria-label={`Quitar borrador ${draft.input.title}`}
-                          disabled={isBusy}
-                          onClick={() => handleRemoveDraft(draft.draftId)}
-                          variant="ghost"
-                        >
-                          Quitar
-                        </Button>
-                        {draft.newPersonalGroupName ? (
-                          <Button
-                            aria-label={`No crear grupo para ${draft.input.title}`}
-                            disabled={isBusy}
-                            onClick={() => handleUseNoGroup(draft.draftId)}
-                            variant="ghost"
-                          >
-                            Usar sin grupo
-                          </Button>
-                        ) : null}
-                      </div>
-                    </li>
-                  )
-                })}
-              </ol>
-
-              {proposedSubjectNames.length > 0 ? (
-                <p className="border-t border-border pt-4 text-sm leading-6 text-warning" role="status">
-                  Al guardar se crearán, previa confirmación, las asignaturas:{' '}
-                  {proposedSubjectNames.map((name) => `«${name}»`).join(', ')}.
-                </p>
-              ) : null}
-
-              {proposedGroupNames.length > 0 ? (
-                <p className="border-t border-border pt-4 text-sm leading-6 text-warning" role="status">
-                  Al guardar se crearán, previa confirmación, los grupos personales:{' '}
-                  {proposedGroupNames.map((name) => `«${name}»`).join(', ')}.
-                </p>
-              ) : null}
-
-              <div className="flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:justify-end">
-                <Button disabled={isBusy} onClick={onCancel} variant="ghost">
-                  Cancelar
-                </Button>
-                <Button disabled={!canSave} isLoading={isSaving} onClick={() => void handleSave()}>
-                  {(proposedGroupNames.length > 0 || proposedSubjectNames.length > 0) && !hasConfirmedNewGroups
-                    ? 'Confirmar y guardar'
-                    : `Guardar eventos (${drafts.length})`}
-                </Button>
-              </div>
-            </section>
-          ) : null}
-        </div>
-      )}
-    </aside>
+      <SheetFooter>
+        <Button disabled={isBusy} onClick={onCancel} variant="ghost">
+          {successMessage && drafts.length === 0 ? 'Cerrar panel' : 'Cancelar'}
+        </Button>
+        <Button
+          form="ai-event-prompt-form"
+          isLoading={isGenerating}
+          loadingLabel="Preparando borradores…"
+          type="submit"
+          variant={drafts.length > 0 ? 'secondary' : 'primary'}
+        >
+          {drafts.length > 0 ? 'Rehacer' : 'Preparar borradores'}
+        </Button>
+        {drafts.length > 0 ? (
+          <Button
+            disabled={!canSave}
+            isLoading={isSaving}
+            onClick={() => void handleSave()}
+          >
+            {needsCatalogConfirmation
+              ? 'Confirmar y guardar'
+              : `Guardar eventos (${drafts.length})`}
+          </Button>
+        ) : null}
+      </SheetFooter>
+    </Sheet>
   )
 }

@@ -1,7 +1,14 @@
-import { createAdminClient, createClient } from 'npm:@insforge/sdk'
+import {
+  allowedOrigins,
+  backendSecretKey,
+  backendUrl,
+  CLIENT_HEADERS,
+  createAdminClient,
+  createClient,
+} from './_shared/backend.ts'
 
-const BASE_URL = Deno.env.get('INSFORGE_BASE_URL') ?? ''
-const ADMIN_API_KEY = Deno.env.get('API_KEY') ?? ''
+const BASE_URL = backendUrl()
+const ADMIN_API_KEY = backendSecretKey()
 const CANVAS_BASE_URL = 'https://cursos.canvas.uc.cl'
 const ENCRYPTION_KEY = Deno.env.get('CANVAS_CREDENTIAL_ENCRYPTION_KEY') ?? ''
 const PILOT_OWNER_IDS = new Set(
@@ -10,14 +17,7 @@ const PILOT_OWNER_IDS = new Set(
     .map((value) => value.trim())
     .filter(Boolean),
 )
-const ALLOWED_ORIGINS = new Set([
-  'https://5zz5dxgt.insforge.site',
-  'https://karenda.insforge.site',
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
-  // Capacitor serves the bundled Android assets from this fixed origin.
-  'https://localhost',
-])
+const ALLOWED_ORIGINS = allowedOrigins()
 
 class RequestError extends Error {
   constructor(
@@ -32,7 +32,7 @@ class RequestError extends Error {
 function corsHeaders(request: Request): HeadersInit {
   const origin = request.headers.get('Origin')
   const headers: Record<string, string> = {
-    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Allow-Headers': CLIENT_HEADERS,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     Vary: 'Origin',
   }
@@ -54,13 +54,13 @@ function adminClient() {
   if (!BASE_URL || !ADMIN_API_KEY || !ENCRYPTION_KEY) {
     throw new RequestError(503, 'BACKEND_UNAVAILABLE', 'La conexión con Canvas no está disponible.')
   }
-  return createAdminClient({ baseUrl: BASE_URL, apiKey: ADMIN_API_KEY })
+  return createAdminClient()
 }
 
 async function authenticatedOwner(request: Request): Promise<string> {
   const accessToken = bearer(request)
   if (!accessToken || !BASE_URL) throw new RequestError(401, 'UNAUTHORIZED', 'La sesión web no es válida.')
-  const client = createClient({ baseUrl: BASE_URL, accessToken })
+  const client = createClient({ accessToken })
   const { data, error } = await client.auth.getCurrentUser()
   if (error || !data?.user?.id) throw new RequestError(401, 'UNAUTHORIZED', 'La sesión web no es válida.')
   if (!PILOT_OWNER_IDS.has(data.user.id)) {

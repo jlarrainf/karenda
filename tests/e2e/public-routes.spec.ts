@@ -29,7 +29,7 @@ test('redirects an unauthenticated visitor from a protected route', async ({
   if (await sessionError.isVisible()) {
     test.skip(
       true,
-      'El entorno E2E no pudo conectar con InsForge para comprobar la sesión.',
+      'El entorno E2E no pudo conectar con el backend para comprobar la sesión.',
     )
   }
 

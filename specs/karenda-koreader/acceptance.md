@@ -543,12 +543,12 @@ implementación local y smokes correctos; dispositivo real pendiente.
 superficie web, **entonces** se mostrará una lista y un detalle de lectura, sin
 editor abierto ni acción de guardado primaria.
 
-**Dado** que la persona pulsa `Configurar notas`, **cuando** el modo de
-administración se abra, **entonces** podrá crear, editar o eliminar mediante
-acciones explícitas y el editor solo aparecerá dentro de ese modo.
+**Dado** que la persona pulsa `Nueva nota` o `Editar`, **cuando** el editor se
+abra, **entonces** reemplazará la lectura en el mismo lugar, y eliminar o
+descartar cambios pedirá confirmación.
 
-Verificación: tests de `NotesPage` y `NoteEditor`. Estado: implementación local y
-tests correctos; verificación visual real pendiente.
+Verificación: tests de `NotesPage` y `NoteEditor`, y `app-flows.spec.ts` en
+escritorio y móvil con datos simulados. Estado: verificado.
 
 ### KR-CA-042: Filtro por ramos
 

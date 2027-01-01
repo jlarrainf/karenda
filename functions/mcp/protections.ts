@@ -1,5 +1,5 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- InsForge's dynamic database RPC surface is shared with Deno Edge Functions. */
-import { createAdminClient } from "npm:@insforge/sdk@1.5.2";
+/* eslint-disable @typescript-eslint/no-explicit-any -- The untyped database RPC surface is shared with Deno Edge Functions. */
+import { backendSecretKey, createAdminClient } from "../_shared/backend.ts";
 import type { McpPrincipal } from "./oauth.ts";
 
 export type McpToolOutcome =
@@ -114,12 +114,11 @@ function firstRow(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null ? value as Record<string, unknown> : null;
 }
 
-export function createPersistentMcpProtectionStore(baseUrl: string, hashingSecret: string): McpProtectionStore {
-  const apiKey = Deno.env.get("API_KEY") ?? "";
-  if (!apiKey || !baseUrl || !hashingSecret) {
+export function createPersistentMcpProtectionStore(hashingSecret: string): McpProtectionStore {
+  if (!backendSecretKey() || !hashingSecret) {
     throw new McpProtectionError("unavailable", "Los controles seguros de Karenda MCP no están configurados.");
   }
-  const admin = createAdminClient({ baseUrl, apiKey });
+  const admin = createAdminClient();
 
   return {
     async claimIdempotency(input) {
@@ -185,9 +184,10 @@ export async function enforceToolRateLimit(
 }
 
 export function forwardedClientAddress(request: Request): string | null {
-  const forwarded = request.headers.get("x-forwarded-for");
+  // Supabase serves functions behind Cloudflare, which overwrites cf-connecting-ip
+  // with the viewer address. The last forwarded hop is only a fallback.
+  const forwarded = request.headers.get("cf-connecting-ip") ?? request.headers.get("x-forwarded-for");
   if (!forwarded || forwarded.length > 2048) return null;
-  // InsForge function requests currently arrive through CloudFront, which appends the viewer address to this header.
   const candidate = forwarded.split(",").at(-1)?.trim() ?? "";
   if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(candidate)) {
     const octets = candidate.split(".").map(Number);

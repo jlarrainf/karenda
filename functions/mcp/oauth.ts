@@ -1,9 +1,24 @@
-import { createAdminClient, createClient } from "npm:@insforge/sdk@1.5.2";
+import {
+  backendSecretKey,
+  createAdminClient,
+  createClient,
+  functionUrl,
+  webOrigin as configuredWebOrigin,
+} from "../_shared/backend.ts";
+import {
+  closeGrantSession,
+  EMPTY_GRANT_SESSION,
+  GRANT_SESSION_COLUMNS,
+  GrantSessionRejectedError,
+  isRejectedSession,
+  resolveGrantAccessToken,
+  sealGrantSession,
+  type StoredGrantSession,
+  supabaseGrantSessions,
+} from "./grant_session.ts";
 import { createPersistentMcpProtectionStore, forwardedClientAddress } from "./protections.ts";
 import {
   createOpaqueToken,
-  decryptSecret,
-  encryptSecret,
   hashOpaqueToken,
   intersectGrantedScopes,
   isAllowedRedirectUri,
@@ -21,8 +36,10 @@ const MAX_OAUTH_BODY_BYTES = 64 * 1024;
 const MAX_REDIRECT_URIS = 20;
 
 export interface McpOAuthConfig {
-  baseUrl: string;
   functionOrigin: string;
+  /** Base URL of the function that serves every OAuth and MCP endpoint. */
+  endpointBase: string;
+  /** The web origin, because clients look for the OAuth metadata at its root. */
   issuer: string;
   resource: string;
   protectedResourceMetadataUrl: string;
@@ -35,7 +52,6 @@ export interface McpOAuthConfig {
 export interface McpPrincipal {
   ownerId: string;
   scopes: string[];
-  accessToken: string;
   clientId: string;
   grantId: string;
 }
@@ -59,14 +75,11 @@ interface AuthorizationRequestRow {
   consumed_at: string | null;
 }
 
-interface GrantRow {
+interface GrantRow extends StoredGrantSession {
   id: string;
   owner_id: string;
   client_id: string;
   scopes: string[];
-  insforge_access_token_ciphertext: string;
-  insforge_access_token_iv: string;
-  insforge_access_expires_at: string;
   revoked_at: string | null;
 }
 
@@ -103,15 +116,14 @@ function nowIso(): string {
 }
 
 function adminClient() {
-  const apiKey = Deno.env.get("API_KEY") ?? "";
-  if (!apiKey) {
+  if (!backendSecretKey()) {
     throw new OAuthHttpError(
       503,
       "temporarily_unavailable",
       "La conexión segura con Karenda no está disponible.",
     );
   }
-  return createAdminClient({ baseUrl: Deno.env.get("INSFORGE_BASE_URL") ?? "", apiKey });
+  return createAdminClient();
 }
 
 function jsonResponse(
@@ -142,45 +154,24 @@ function containsControlCharacters(value: string): boolean {
   return false;
 }
 
-function decodeAccessTokenExpiry(accessToken: string): number {
-  const parts = accessToken.split(".");
-  if (parts.length !== 3 || !parts[1]) {
-    throw new OAuthHttpError(401, "invalid_grant", "La sesión de Karenda venció. Vuelve a iniciar sesión.");
-  }
-
-  try {
-    const normalized = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-    const payload = JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=")));
-    if (!Number.isInteger(payload.exp)) throw new Error("Invalid expiry.");
-    return payload.exp * 1000;
-  } catch {
-    throw new OAuthHttpError(401, "invalid_grant", "La sesión de Karenda venció. Vuelve a iniciar sesión.");
-  }
-}
-
 function bearerToken(request: Request): string | null {
   const header = request.headers.get("Authorization");
   const match = header?.match(/^Bearer\s+([^\s]+)$/i);
   return match?.[1] ?? null;
 }
 
-async function authenticateWebSession(request: Request, baseUrl: string) {
+async function authenticateWebSession(request: Request) {
   const accessToken = bearerToken(request);
   if (!accessToken) {
     throw new OAuthHttpError(401, "login_required", "Inicia sesión en Karenda para continuar.");
   }
 
-  const client = createClient({ baseUrl, accessToken });
-  const { data, error } = await client.auth.getCurrentUser();
-  if (error || !data?.user?.id) {
+  const { data, error } = await createClient({ accessToken }).auth.getCurrentUser();
+  if (error || !data.user) {
     throw new OAuthHttpError(401, "login_required", "Tu sesión de Karenda venció. Inicia sesión nuevamente.");
   }
 
-  return {
-    accessToken,
-    userId: data.user.id as string,
-    accessExpiresAt: decodeAccessTokenExpiry(accessToken),
-  };
+  return { email: data.user.email, userId: data.user.id };
 }
 
 async function readBoundedText(request: Request): Promise<string> {
@@ -335,10 +326,10 @@ export function buildOAuthMetadata(config: McpOAuthConfig): Record<string, unkno
 
   return {
     issuer: config.issuer,
-    authorization_endpoint: `${config.issuer}/oauth/authorize`,
-    token_endpoint: `${config.issuer}/oauth/token`,
-    registration_endpoint: `${config.issuer}/oauth/register`,
-    revocation_endpoint: `${config.issuer}/oauth/revoke`,
+    authorization_endpoint: `${config.endpointBase}/oauth/authorize`,
+    token_endpoint: `${config.endpointBase}/oauth/token`,
+    registration_endpoint: `${config.endpointBase}/oauth/register`,
+    revocation_endpoint: `${config.endpointBase}/oauth/revoke`,
     response_types_supported: ["code"],
     grant_types_supported: ["authorization_code", "refresh_token"],
     token_endpoint_auth_methods_supported: ["none"],
@@ -479,12 +470,9 @@ export async function beginAuthorization(
   }
 }
 
-export async function getConsentRequest(
-  request: Request,
-  config: McpOAuthConfig,
-): Promise<Response> {
+export async function getConsentRequest(request: Request): Promise<Response> {
   try {
-    const session = await authenticateWebSession(request, config.baseUrl);
+    const session = await authenticateWebSession(request);
     const requestId = new URL(request.url).searchParams.get("request_id") ?? "";
     if (!/^[0-9a-f-]{36}$/i.test(requestId)) {
       throw new OAuthHttpError(400, "invalid_request", "La solicitud de autorización no es válida.");
@@ -527,14 +515,6 @@ export async function getConsentRequest(
     if (error instanceof OAuthHttpError) return oauthError(error);
     return oauthError(new OAuthHttpError(503, "temporarily_unavailable", "No se pudo cargar la autorización MCP."));
   }
-}
-
-function extractBearerExpiry(accessToken: string): string {
-  const expiry = decodeAccessTokenExpiry(accessToken);
-  if (expiry <= Date.now() + 30_000) {
-    throw new OAuthHttpError(401, "login_required", "Tu sesión de Karenda está por vencer. Inicia sesión nuevamente.");
-  }
-  return new Date(expiry).toISOString();
 }
 
 async function consumeAuthorizationRequest(
@@ -582,8 +562,7 @@ export async function decideConsent(
   let grantId: string | null = null;
   let operation = "consent";
   try {
-    const session = await authenticateWebSession(request, config.baseUrl);
-    const accessExpiresAt = extractBearerExpiry(session.accessToken);
+    const session = await authenticateWebSession(request);
     const body = await readJsonBody(request);
     const requestId = typeof body.request_id === "string" ? body.request_id : "";
     const decision = body.decision;
@@ -614,23 +593,25 @@ export async function decideConsent(
       });
     }
 
-    if (!config.encryptionKey) {
+    if (!config.encryptionKey || !session.email) {
       throw new OAuthHttpError(503, "temporarily_unavailable", "La protección de la conexión no está configurada.");
     }
 
-    const encryptedToken = await encryptSecret(session.accessToken, config.encryptionKey);
+    const grantSession = await sealGrantSession(
+      await supabaseGrantSessions.open(session.email, session.userId),
+      config.encryptionKey,
+    );
     const { data: grant, error: grantError } = await adminClient().database.from("mcp_oauth_grants")
       .insert([{
         owner_id: session.userId,
         client_id: authorizationRequest.client_id,
         scopes: approvedScopes,
-        insforge_access_token_ciphertext: encryptedToken.ciphertext,
-        insforge_access_token_iv: encryptedToken.iv,
-        insforge_access_expires_at: accessExpiresAt,
+        ...grantSession,
       }])
       .select("id")
       .single();
     if (grantError || !grant?.id) {
+      await closeGrantSession(grantSession, config.encryptionKey);
       throw new OAuthHttpError(503, "temporarily_unavailable", "No se pudo guardar la autorización.");
     }
     grantId = grant.id as string;
@@ -648,7 +629,7 @@ export async function decideConsent(
       expires_at: expiresAt,
     }]);
     if (codeError) {
-      await adminClient().database.from("mcp_oauth_grants").update({ revoked_at: nowIso() }).eq("id", grantId);
+      await revokeGrant(grantId, config);
       throw new OAuthHttpError(503, "temporarily_unavailable", "No se pudo completar la autorización.");
     }
 
@@ -677,13 +658,16 @@ export async function decideConsent(
 
 async function loadGrant(grantId: string): Promise<GrantRow> {
   const { data, error } = await adminClient().database.from("mcp_oauth_grants")
-    .select("id, owner_id, client_id, scopes, insforge_access_token_ciphertext, insforge_access_token_iv, insforge_access_expires_at, revoked_at")
+    .select(`id, owner_id, client_id, scopes, revoked_at, ${GRANT_SESSION_COLUMNS}`)
     .eq("id", grantId)
     .maybeSingle();
-  if (error || !data) {
+  if (error) {
+    throw new OAuthHttpError(503, "temporarily_unavailable", "No se pudo comprobar la autorización MCP.");
+  }
+  if (!data) {
     throw new OAuthHttpError(400, "invalid_grant", "La autorización MCP ya no está disponible.");
   }
-  const grant = data as GrantRow;
+  const grant = data as unknown as GrantRow;
   if (grant.revoked_at) {
     throw new OAuthHttpError(400, "invalid_grant", "La autorización MCP fue revocada.");
   }
@@ -695,10 +679,6 @@ async function issueTokenPair(
   config: McpOAuthConfig,
   familyId: string = crypto.randomUUID(),
 ): Promise<Record<string, unknown>> {
-  if (Date.parse(grant.insforge_access_expires_at) <= Date.now()) {
-    throw new OAuthHttpError(400, "invalid_grant", "Tu sesión de Karenda venció. Autoriza la conexión nuevamente.");
-  }
-
   const accessToken = createOpaqueToken(32);
   const refreshToken = createOpaqueToken(32);
   const accessExpiresAt = new Date(Date.now() + ACCESS_TOKEN_TTL_SECONDS * 1000).toISOString();
@@ -803,20 +783,32 @@ async function exchangeAuthorizationCode(
   return jsonResponse(await issueTokenPair(grant, config));
 }
 
-async function revokeRefreshFamily(familyId: string, grantId: string): Promise<void> {
+/**
+ * Revokes one grant with all its tokens, erases its stored session and closes
+ * that session in Supabase. Returns false when the grant was already revoked.
+ */
+async function revokeGrant(grantId: string, config: McpOAuthConfig): Promise<boolean> {
+  const { database } = adminClient();
   const now = nowIso();
-  await adminClient().database.from("mcp_refresh_tokens")
-    .update({ revoked_at: now })
-    .eq("family_id", familyId)
-    .is("revoked_at", null);
-  await adminClient().database.from("mcp_access_tokens")
-    .update({ revoked_at: now })
-    .eq("grant_id", grantId)
-    .is("revoked_at", null);
-  await adminClient().database.from("mcp_oauth_grants")
-    .update({ revoked_at: now })
+  const { data: stored } = await database.from("mcp_oauth_grants")
+    .select(GRANT_SESSION_COLUMNS)
     .eq("id", grantId)
-    .is("revoked_at", null);
+    .is("revoked_at", null)
+    .maybeSingle();
+  const { data: revoked, error } = await database.from("mcp_oauth_grants")
+    .update({ revoked_at: now, ...EMPTY_GRANT_SESSION })
+    .eq("id", grantId)
+    .is("revoked_at", null)
+    .select("id")
+    .maybeSingle();
+  if (error) {
+    throw new OAuthHttpError(503, "temporarily_unavailable", "No se pudo revocar la conexión MCP.");
+  }
+  await Promise.all(["mcp_refresh_tokens", "mcp_access_tokens"].map((table) =>
+    database.from(table).update({ revoked_at: now }).eq("grant_id", grantId).is("revoked_at", null)
+  ));
+  if (stored) await closeGrantSession(stored as unknown as StoredGrantSession, config.encryptionKey);
+  return Boolean(revoked);
 }
 
 async function rotateRefreshToken(
@@ -845,7 +837,7 @@ async function rotateRefreshToken(
     throw new OAuthHttpError(400, "invalid_grant", "El token de renovación pertenece a otro cliente.");
   }
   if (refresh.used_at) {
-    await revokeRefreshFamily(refresh.family_id, refresh.grant_id);
+    await revokeGrant(refresh.grant_id, config);
     await recordAudit(refresh.grant_id, "refresh_reuse_detected", "denied");
     throw new OAuthHttpError(400, "invalid_grant", "Se detectó la reutilización del token. Autoriza la conexión nuevamente.");
   }
@@ -863,7 +855,7 @@ async function rotateRefreshToken(
     .select("family_id")
     .maybeSingle();
   if (consumeError || !consumed) {
-    await revokeRefreshFamily(refresh.family_id, refresh.grant_id);
+    await revokeGrant(refresh.grant_id, config);
     throw new OAuthHttpError(400, "invalid_grant", "El token de renovación ya fue utilizado.");
   }
 
@@ -894,7 +886,7 @@ export async function tokenEndpoint(
   }
 }
 
-export async function revokeToken(request: Request): Promise<Response> {
+export async function revokeToken(request: Request, config: McpOAuthConfig): Promise<Response> {
   try {
     const form = await readOAuthForm(request);
     const token = form.get("token") ?? "";
@@ -904,11 +896,11 @@ export async function revokeToken(request: Request): Promise<Response> {
     const admin = adminClient();
 
     const { data: refresh } = await admin.database.from("mcp_refresh_tokens")
-      .select("grant_id, family_id")
+      .select("grant_id")
       .eq("token_hash", hash)
       .maybeSingle();
     if (refresh) {
-      await revokeRefreshFamily(refresh.family_id as string, refresh.grant_id as string);
+      await revokeGrant(refresh.grant_id as string, config);
       return jsonResponse({}, 200);
     }
 
@@ -922,9 +914,9 @@ export async function revokeToken(request: Request): Promise<Response> {
   }
 }
 
-export async function listOAuthGrants(request: Request, config: McpOAuthConfig): Promise<Response> {
+export async function listOAuthGrants(request: Request): Promise<Response> {
   try {
-    const session = await authenticateWebSession(request, config.baseUrl);
+    const session = await authenticateWebSession(request);
     const { data, error } = await adminClient().database.from("mcp_oauth_grants")
       .select("id, client_id, scopes, granted_at, last_used_at, revoked_at")
       .eq("owner_id", session.userId)
@@ -966,34 +958,9 @@ export async function listOAuthGrants(request: Request, config: McpOAuthConfig):
   }
 }
 
-async function revokeGrantIds(grantIds: string[], ownerId: string): Promise<number> {
-  const admin = adminClient();
-  const now = nowIso();
-  let revokedCount = 0;
-  for (let index = 0; index < grantIds.length; index += 100) {
-    const ids = grantIds.slice(index, index + 100);
-    const { data, error } = await admin.database.from("mcp_oauth_grants")
-      .update({ revoked_at: now })
-      .eq("owner_id", ownerId)
-      .in("id", ids)
-      .is("revoked_at", null)
-      .select("id");
-    if (error) throw new OAuthHttpError(503, "temporarily_unavailable", "No se pudo revocar la conexión MCP.");
-    const changedIds = (data ?? []).map((grant) => grant.id as string);
-    if (changedIds.length === 0) continue;
-    revokedCount += changedIds.length;
-    await admin.database.from("mcp_refresh_tokens").update({ revoked_at: now })
-      .in("grant_id", changedIds).is("revoked_at", null);
-    await admin.database.from("mcp_access_tokens").update({ revoked_at: now })
-      .in("grant_id", changedIds).is("revoked_at", null);
-    for (const grantId of changedIds) await recordAudit(grantId, "grant_revoked", "success");
-  }
-  return revokedCount;
-}
-
 export async function revokeUserOAuthGrants(request: Request, config: McpOAuthConfig): Promise<Response> {
   try {
-    const session = await authenticateWebSession(request, config.baseUrl);
+    const session = await authenticateWebSession(request);
     const body = await readJsonBody(request);
     const revokeAll = body.revoke_all === true;
     const grantId = typeof body.grant_id === "string" ? body.grant_id : "";
@@ -1006,8 +973,12 @@ export async function revokeUserOAuthGrants(request: Request, config: McpOAuthCo
       .eq("owner_id", session.userId).is("revoked_at", null);
     const { data, error } = await (revokeAll ? query : query.eq("id", grantId));
     if (error) throw new OAuthHttpError(503, "temporarily_unavailable", "No se pudieron localizar las conexiones MCP.");
-    const grantIds = (data ?? []).map((grant) => grant.id as string);
-    const revokedCount = await revokeGrantIds(grantIds, session.userId);
+    let revokedCount = 0;
+    for (const grant of data ?? []) {
+      if (!await revokeGrant(grant.id as string, config)) continue;
+      revokedCount += 1;
+      await recordAudit(grant.id as string, "grant_revoked", "success");
+    }
     return jsonResponse({ revoked_count: revokedCount });
   } catch (error) {
     if (error instanceof OAuthHttpError) return oauthError(error);
@@ -1040,17 +1011,12 @@ export async function authenticateMcpRequest(
     }
 
     const grant = await loadGrant(token.grant_id);
-    if (Date.parse(grant.insforge_access_expires_at) <= Date.now()) {
-      return unauthorizedResourceResponse(config);
-    }
-
-    const insforgeAccessToken = await decryptSecret({
-      ciphertext: grant.insforge_access_token_ciphertext,
-      iv: grant.insforge_access_token_iv,
-    }, config.encryptionKey);
-    const userClient = createClient({ baseUrl: config.baseUrl, accessToken: insforgeAccessToken });
-    const { data: currentUser, error: userError } = await userClient.auth.getCurrentUser();
-    if (userError || currentUser?.user?.id !== grant.owner_id) {
+    const userClient = await openGrantClient(grant, config);
+    if (!userClient) {
+      // The session was closed elsewhere, for example by a password change.
+      // Revoking makes the client authorize again instead of retrying forever.
+      await revokeGrant(grant.id, config);
+      await recordAudit(grant.id, "session_rejected", "denied");
       return unauthorizedResourceResponse(config);
     }
 
@@ -1062,45 +1028,60 @@ export async function authenticateMcpRequest(
       principal: {
         ownerId: grant.owner_id,
         scopes: grant.scopes,
-        accessToken: insforgeAccessToken,
         clientId: grant.client_id,
         grantId: grant.id,
       },
       userClient,
     };
-  } catch {
-    return unauthorizedResourceResponse(config);
+  } catch (error) {
+    if (error instanceof OAuthHttpError && error.status < 500) return unauthorizedResourceResponse(config);
+    return jsonResponse({
+      error: "temporarily_unavailable",
+      message: "Karenda no está disponible en este momento. Vuelve a intentarlo en unos minutos.",
+    }, 503, { "Retry-After": "30" });
   }
 }
 
-export function createOAuthConfig(baseUrl: string): McpOAuthConfig {
-  let parsed: URL;
+/** Returns null when Supabase no longer accepts the session of the grant. */
+async function openGrantClient(
+  grant: GrantRow,
+  config: McpOAuthConfig,
+): Promise<ReturnType<typeof createClient> | null> {
   try {
-    parsed = new URL(baseUrl);
-  } catch {
-    throw new OAuthHttpError(503, "temporarily_unavailable", "La conexión con InsForge no está configurada.");
+    const accessToken = await resolveGrantAccessToken(grant, config.encryptionKey, async (session) => {
+      const { error } = await adminClient().database.from("mcp_oauth_grants")
+        .update(session)
+        .eq("id", grant.id)
+        .is("revoked_at", null);
+      if (error) throw error;
+    });
+    const userClient = createClient({ accessToken });
+    const { data, error } = await userClient.auth.getCurrentUser();
+    if (error && !isRejectedSession(error)) throw error;
+    return data.user?.id === grant.owner_id ? userClient : null;
+  } catch (error) {
+    if (error instanceof GrantSessionRejectedError) return null;
+    throw error;
   }
-  const appKey = parsed.hostname.split(".")[0];
-  if (!appKey || !parsed.protocol.startsWith("https")) {
-    throw new OAuthHttpError(503, "temporarily_unavailable", "La conexión con InsForge no está configurada.");
-  }
+}
 
-  const functionOrigin = `https://${appKey}.function2.insforge.app`;
-  const issuer = `${functionOrigin}/karenda-mcp`;
-  const webOrigin = (Deno.env.get("KARENDA_WEB_ORIGIN") ?? "https://5zz5dxgt.insforge.site").replace(/\/$/, "");
-  const consentUrl = Deno.env.get("MCP_CONSENT_URL") ?? `${webOrigin}/mcp/consent`;
-  const encryptionKey = Deno.env.get("MCP_INSFORGE_ACCESS_TOKEN_ENCRYPTION_KEY") ?? "";
+export function createOAuthConfig(): McpOAuthConfig {
+  const endpointBase = functionUrl("karenda-mcp");
+  const webOrigin = configuredWebOrigin();
+  if (!endpointBase.startsWith("https://") || !webOrigin) {
+    throw new OAuthHttpError(503, "temporarily_unavailable", "La conexión con Karenda no está configurada.");
+  }
 
   return {
-    baseUrl: baseUrl.replace(/\/$/, ""),
-    functionOrigin,
-    issuer,
-    resource: `${issuer}/mcp`,
-    protectedResourceMetadataUrl: `${issuer}/.well-known/oauth-protected-resource/mcp`,
-    authorizationMetadataUrl: `${issuer}/.well-known/openid-configuration`,
-    consentUrl,
+    functionOrigin: new URL(endpointBase).origin,
+    endpointBase,
+    issuer: webOrigin,
+    resource: `${endpointBase}/mcp`,
+    protectedResourceMetadataUrl: `${endpointBase}/.well-known/oauth-protected-resource/mcp`,
+    authorizationMetadataUrl: `${webOrigin}/.well-known/oauth-authorization-server`,
+    consentUrl: `${webOrigin}/mcp/consent`,
     webOrigin,
-    encryptionKey,
+    encryptionKey: Deno.env.get("MCP_SESSION_ENCRYPTION_KEY") ?? "",
   };
 }
 
@@ -1154,7 +1135,7 @@ export async function oauthRoute(
 
     const isRateLimitedRoute = path.startsWith("/oauth/");
     if (isRateLimitedRoute && request.method !== "OPTIONS") {
-      const protections = createPersistentMcpProtectionStore(config.baseUrl, config.encryptionKey);
+      const protections = createPersistentMcpProtectionStore(config.encryptionKey);
       const address = forwardedClientAddress(request) ?? "unknown-client";
       const isRegistration = path === "/oauth/register";
       const allowed = await protections.consumeRateLimit(
@@ -1177,11 +1158,7 @@ export async function oauthRoute(
     if (request.method === "GET" && path === "/.well-known/oauth-protected-resource/mcp") {
       return jsonResponse(buildProtectedResourceMetadata(config));
     }
-    if (
-      request.method === "GET" &&
-      (path === "/.well-known/openid-configuration" ||
-        path === "/.well-known/oauth-authorization-server")
-    ) {
+    if (request.method === "GET" && path === "/.well-known/oauth-authorization-server") {
       return jsonResponse(buildOAuthMetadata(config));
     }
     if (request.method === "POST" && path === "/oauth/register") {
@@ -1191,7 +1168,7 @@ export async function oauthRoute(
       return beginAuthorization(request, config);
     }
     if (request.method === "GET" && path === "/oauth/consent") {
-      return getConsentRequest(request, config);
+      return getConsentRequest(request);
     }
     if (request.method === "POST" && path === "/oauth/consent") {
       return decideConsent(request, config);
@@ -1200,10 +1177,10 @@ export async function oauthRoute(
       return tokenEndpoint(request, config);
     }
     if (request.method === "POST" && path === "/oauth/revoke") {
-      return revokeToken(request);
+      return revokeToken(request, config);
     }
     if (request.method === "GET" && path === "/oauth/grants") {
-      return listOAuthGrants(request, config);
+      return listOAuthGrants(request);
     }
     if (request.method === "POST" && path === "/oauth/grants/revoke") {
       return revokeUserOAuthGrants(request, config);

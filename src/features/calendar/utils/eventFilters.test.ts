@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { CalendarEvent } from '../../../types/domain.ts'
+import type { CalendarDisplayItem, CalendarEvent } from '../../../types/domain.ts'
 import {
   emptyCalendarFilters,
   filterCalendarEvents,
+  filterDisplayItems,
   normalizeSearchText,
 } from './eventFilters.ts'
 
@@ -102,5 +103,58 @@ describe('event filters', () => {
         personalGroups,
       ).map((event) => event.id),
     ).toEqual(['66666666-6666-4666-8666-666666666666'])
+  })
+})
+
+describe('filterDisplayItems', () => {
+  const items: CalendarDisplayItem[] = [
+    {
+      allDay: true,
+      color: '#2F625A',
+      description: null,
+      endDate: null,
+      habitId: 'habit-1',
+      id: 'habit:1',
+      recurringTaskId: null,
+      source: 'habit_occurrence',
+      startDate: '2026-09-10',
+      statusLabel: 'Pendiente',
+      title: 'Lectura diaria',
+    },
+    {
+      allDay: true,
+      color: '#6B6359',
+      description: null,
+      endDate: null,
+      habitId: null,
+      id: 'recurring_task:1',
+      recurringTaskId: 'task-1',
+      source: 'recurring_task_occurrence',
+      startDate: '2026-09-12',
+      statusLabel: 'Pendiente',
+      title: 'Ordenar escritorio',
+    },
+  ]
+
+  it('applies search and dates to habits and recurring tasks', () => {
+    expect(filterDisplayItems(items, emptyCalendarFilters)).toEqual(items)
+    expect(
+      filterDisplayItems(items, { ...emptyCalendarFilters, search: 'LECTURA' }),
+    ).toEqual([items[0]])
+    expect(
+      filterDisplayItems(items, { ...emptyCalendarFilters, startDate: '2026-09-11' }),
+    ).toEqual([items[1]])
+    expect(
+      filterDisplayItems(items, { ...emptyCalendarFilters, endDate: '2026-09-11' }),
+    ).toEqual([items[0]])
+  })
+
+  it('hides them while a filter that only events can satisfy is active', () => {
+    expect(
+      filterDisplayItems(items, { ...emptyCalendarFilters, kinds: ['academic'] }),
+    ).toEqual([])
+    expect(
+      filterDisplayItems(items, { ...emptyCalendarFilters, statuses: ['pending'] }),
+    ).toEqual([])
   })
 })

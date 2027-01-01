@@ -1,9 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { CalendarEvent, PersonalGroup, Subject } from '../../../types/domain.ts'
 import { Button } from '../../../components/ui/Button.tsx'
+import { ColorDot } from '../../../components/ui/ColorTile.tsx'
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog.tsx'
+import { Icon, type IconName } from '../../../components/ui/Icon.tsx'
+import { Notice } from '../../../components/ui/Notice.tsx'
+import { Sheet, SheetFooter } from '../../../components/ui/Sheet.tsx'
+import { capitalizeFirst, formatDate, formatTime } from '../../../lib/dates/dateLabels.ts'
+import { getLocalDateKey } from '../../../lib/dates/dateUtils.ts'
 import { getCanvasEventSource } from '../../../services/canvasService.ts'
 import type { CanvasEventSource } from '../../../types/canvas.ts'
+import { EVENT_STATUS_LABELS } from '../utils/calendarEventMapper.ts'
 import { getLateSubmissionDeadline } from '../utils/lateSubmission.ts'
 
 interface EventDetailProps {
@@ -17,14 +24,6 @@ interface EventDetailProps {
   personalGroups: Pick<PersonalGroup, 'id' | 'name'>[]
   subjects: Pick<Subject, 'id' | 'name'>[]
 }
-
-const dateFormatter = new Intl.DateTimeFormat('es-CL', {
-  dateStyle: 'long',
-})
-const dateTimeFormatter = new Intl.DateTimeFormat('es-CL', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-})
 
 const activityLabels = {
   control: 'Control',
@@ -41,34 +40,55 @@ const activityLabels = {
   other: 'Actividad',
 } as const
 
-function formatLocalDate(value: string): string {
-  const [year, month, day] = value.slice(0, 10).split('-').map(Number)
-
-  if (!year || !month || !day) {
-    return value
-  }
-
-  return dateFormatter.format(new Date(year, month - 1, day))
+interface EventSchedule {
+  dates: string
+  times: string
 }
 
-function formatDateTime(value: string): string {
-  const date = new Date(value)
+function getSchedule(event: CalendarEvent): EventSchedule {
+  const startKey = getLocalDateKey(event.startAt, event.isAllDay)
+  const endKey = event.endAt ? getLocalDateKey(event.endAt, event.isAllDay) : startKey
+  const start = capitalizeFirst(formatDate(startKey))
 
-  return Number.isNaN(date.getTime()) ? value : dateTimeFormatter.format(date)
-}
-
-function formatSchedule(event: CalendarEvent): string {
   if (event.isAllDay) {
-    const start = formatLocalDate(event.startAt)
-    const end = event.endAt ? ` a ${formatLocalDate(event.endAt)}` : ''
-
-    return `${start}${end} · Todo el día`
+    return {
+      dates: endKey > startKey ? `${start} al ${formatDate(endKey)}` : start,
+      times: 'Todo el día',
+    }
   }
 
-  const start = formatDateTime(event.startAt)
-  const end = event.endAt ? ` a ${formatDateTime(event.endAt)}` : ''
+  if (!event.endAt) return { dates: start, times: formatTime(event.startAt) }
 
-  return `${start}${end}`
+  return endKey > startKey
+    ? {
+        dates: `${start}, ${formatTime(event.startAt)}`,
+        times: `Hasta el ${formatDate(endKey)}, ${formatTime(event.endAt)}`,
+      }
+    : { dates: start, times: `${formatTime(event.startAt)} – ${formatTime(event.endAt)}` }
+}
+
+function formatDeadline(deadline: string, isAllDay: boolean): string {
+  const date = formatDate(getLocalDateKey(deadline, isAllDay))
+  return isAllDay ? date : `${date}, ${formatTime(deadline)}`
+}
+
+interface DetailRowProps {
+  children: ReactNode
+  icon: IconName
+  label: string
+  showsLabel?: boolean
+}
+
+function DetailRow({ children, icon, label, showsLabel = false }: DetailRowProps) {
+  return (
+    <div className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3.5 text-[0.9375rem] leading-6 text-ink">
+      <Icon className="mt-0.5 text-ink-subtle" name={icon} />
+      <div className="min-w-0">
+        <dt className={showsLabel ? 'text-sm text-ink-muted' : 'sr-only'}>{label}</dt>
+        <dd className="break-words">{children}</dd>
+      </div>
+    </div>
+  )
 }
 
 function getActionError(error: unknown): string {
@@ -99,8 +119,8 @@ export function EventDetail({
   const groupName = personalGroups.find(
     (personalGroup) => personalGroup.id === event.personalGroupId,
   )?.name
-  const statusLabel = event.status === 'completed' ? 'Completado' : 'Pendiente'
-  const nextStatusLabel = event.status === 'completed' ? 'Pendiente' : 'Completado'
+  const isCompleted = event.status === 'completed'
+  const schedule = getSchedule(event)
   const lateSubmissionDeadline = getLateSubmissionDeadline(event)
   const canvasSource = canvasSourceState?.eventId === event.id
     ? canvasSourceState.source
@@ -152,186 +172,126 @@ export function EventDetail({
 
   return (
     <>
-      <aside
-        aria-labelledby="event-detail-title"
-        className="rounded-panel border border-border bg-surface p-5 sm:p-6"
-      >
-        <header className="flex items-start justify-between gap-4 border-b border-border pb-5">
-          <div className="flex min-w-0 items-start gap-3">
-            <span
-              aria-hidden="true"
-              className="mt-1.5 size-3 shrink-0 rounded-full ring-4 ring-surface-strong"
-              style={{ backgroundColor: accentColor }}
-            />
-            <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-                {isAcademic ? 'Evento académico' : 'Evento personal'}
-              </p>
-              <h2
-                className="mt-1 break-words text-xl font-bold tracking-tight text-ink"
-                id="event-detail-title"
-              >
-                {event.title}
-              </h2>
-            </div>
-          </div>
-          <Button
-            aria-label="Cerrar detalle del evento"
-            onClick={onClose}
-            variant="ghost"
-          >
-            Cerrar
-          </Button>
-        </header>
+      <Sheet dismissOnBackdrop onClose={onClose} size="large" title={event.title}>
+        <p className="flex items-center gap-2 text-[0.9375rem] leading-6 text-ink-muted">
+          <ColorDot color={accentColor} />
+          <span>
+            {isAcademic
+              ? (subjectName ?? 'Asignatura no disponible')
+              : (groupName ?? 'Personal, sin grupo')}
+          </span>
+        </p>
 
-        <dl className="space-y-4 py-5 text-sm">
-          <div>
-            <dt className="font-semibold text-ink-muted">
-              {isAcademic ? 'Asignatura' : 'Grupo personal'}
-            </dt>
-            <dd className="mt-1 text-ink">
-              {isAcademic
-                ? (subjectName ?? 'Asignatura no disponible')
-                : (groupName ?? 'Sin grupo personal')}
-            </dd>
-          </div>
-          {isAcademic && event.academicActivityType ? (
-            <div>
-              <dt className="font-semibold text-ink-muted">Tipo de actividad</dt>
-              <dd className="mt-1 text-ink">
-                {activityLabels[event.academicActivityType]}
-              </dd>
-            </div>
+        <dl className="mt-6 space-y-4">
+          <DetailRow icon="calendar" label="Cuándo">
+            <span className="block">{schedule.dates}</span>
+            <span className="block text-ink-muted">{schedule.times}</span>
+          </DetailRow>
+          {event.location ? (
+            <DetailRow icon="mapPin" label="Lugar">
+              {event.location}
+            </DetailRow>
           ) : null}
-          <div>
-            <dt className="font-semibold text-ink-muted">Cuándo</dt>
-            <dd className="mt-1 text-ink">{formatSchedule(event)}</dd>
-          </div>
+          {isAcademic && event.academicActivityType ? (
+            <DetailRow icon="subject" label="Tipo de actividad">
+              {activityLabels[event.academicActivityType]}
+            </DetailRow>
+          ) : null}
+          <DetailRow icon="check" label="Estado">
+            <span className={isCompleted ? 'font-medium text-success' : ''}>
+              {EVENT_STATUS_LABELS[event.status]}
+            </span>
+          </DetailRow>
           {event.lateSubmissionDays !== null ? (
-            <div>
-              <dt className="font-semibold text-ink-muted">
-                Fecha límite con atraso
-              </dt>
-              <dd className="mt-1 text-ink">
-                {lateSubmissionDeadline
-                  ? `Hasta ${event.isAllDay
-                    ? formatLocalDate(lateSubmissionDeadline)
-                    : formatDateTime(lateSubmissionDeadline)}`
-                  : 'No se pudo calcular la fecha límite.'}
-                {' · '}
-                {event.lateSubmissionDays} días corridos
-              </dd>
-            </div>
+            <DetailRow icon="clock" label="Fecha límite con atraso" showsLabel>
+              {lateSubmissionDeadline
+                ? `Hasta el ${formatDeadline(lateSubmissionDeadline, event.isAllDay)}`
+                : 'No se pudo calcular la fecha límite.'}{' '}
+              <span className="text-ink-muted">
+                ({event.lateSubmissionDays}{' '}
+                {event.lateSubmissionDays === 1 ? 'día corrido' : 'días corridos'})
+              </span>
+            </DetailRow>
           ) : null}
           {event.lateSubmissionPenaltyDescription ? (
-            <div>
-              <dt className="font-semibold text-ink-muted">
-                Condición o descuento por atraso
-              </dt>
-              <dd className="mt-1 whitespace-pre-wrap break-words leading-6 text-ink">
+            <DetailRow icon="alert" label="Condición o descuento por atraso" showsLabel>
+              <span className="whitespace-pre-wrap">
                 {event.lateSubmissionPenaltyDescription}
-              </dd>
-            </div>
-          ) : null}
-          <div>
-            <dt className="font-semibold text-ink-muted">Estado</dt>
-            <dd className="mt-1">
-              <span
-                className={
-                  event.status === 'completed'
-                    ? 'inline-flex rounded-full bg-success-soft px-2.5 py-1 text-xs font-semibold text-success'
-                    : 'inline-flex rounded-full bg-warning-soft px-2.5 py-1 text-xs font-semibold text-warning'
-                }
-              >
-                {statusLabel}
               </span>
-            </dd>
-          </div>
-          {event.location ? (
-            <div>
-              <dt className="font-semibold text-ink-muted">Lugar</dt>
-              <dd className="mt-1 break-words text-ink">{event.location}</dd>
-            </div>
+            </DetailRow>
           ) : null}
           {event.description ? (
-            <div>
-              <dt className="font-semibold text-ink-muted">Descripción</dt>
-              <dd className="mt-1 whitespace-pre-wrap break-words leading-6 text-ink">
-                {event.description}
-              </dd>
-            </div>
+            <DetailRow icon="text" label="Descripción">
+              <span className="whitespace-pre-wrap">{event.description}</span>
+            </DetailRow>
           ) : null}
           {canvasSource ? (
-            <div>
-              <dt className="font-semibold text-ink-muted">Procedencia</dt>
-              <dd className="mt-1 text-ink">
-                Canvas UC
-                {canvasSource.sourceUrl ? (
-                  <>
-                    {' · '}
-                    <a
-                      className="font-semibold text-brand underline-offset-4 hover:underline"
-                      href={canvasSource.sourceUrl}
-                      rel="noreferrer"
-                      target="_blank"
-                    >
-                      Abrir elemento original
-                    </a>
-                  </>
-                ) : null}
-              </dd>
-            </div>
+            <DetailRow icon="canvas" label="Procedencia">
+              Canvas UC
+              {canvasSource.sourceUrl ? (
+                <a
+                  className="ml-2 inline-flex items-center gap-1 font-medium text-brand-strong underline underline-offset-4"
+                  href={canvasSource.sourceUrl}
+                  rel="noreferrer"
+                  target="_blank"
+                >
+                  Abrir elemento original
+                </a>
+              ) : null}
+            </DetailRow>
           ) : null}
         </dl>
 
-        {actionError ? (
-          <p
-            aria-live="assertive"
-            className="mb-5 rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-sm leading-6 text-danger"
-            role="alert"
-          >
+        {actionError && !isDeleteDialogOpen ? (
+          <Notice className="mt-6" tone="danger">
             {actionError}
-          </p>
+          </Notice>
         ) : null}
 
         {onToggleStatus || onEdit || onDelete ? (
-          <div className="flex flex-col gap-3 border-t border-border pt-5">
+          <SheetFooter>
             {onToggleStatus ? (
               <Button
+                className="w-full"
                 disabled={isLoading}
+                icon={isCompleted ? 'undo' : 'check'}
                 onClick={() => void handleToggleStatus()}
-                variant="secondary"
+                variant={isCompleted ? 'secondary' : 'primary'}
               >
-                Marcar como {nextStatusLabel.toLowerCase()}
+                {isCompleted ? 'Marcar como pendiente' : 'Marcar como completado'}
               </Button>
             ) : null}
             {onEdit ? (
               <Button
+                className="flex-1"
                 disabled={isLoading}
+                icon="edit"
                 onClick={() => {
                   onEdit(event)
                   onClose()
                 }}
-                variant="ghost"
+                variant="secondary"
               >
                 Editar evento
               </Button>
             ) : null}
             {onDelete ? (
               <Button
+                className="flex-1"
                 disabled={isLoading}
+                icon="trash"
                 onClick={() => {
                   setActionError(null)
                   setIsDeleteDialogOpen(true)
                 }}
-                variant="danger"
+                variant="danger-ghost"
               >
                 Eliminar evento
               </Button>
             ) : null}
-          </div>
+          </SheetFooter>
         ) : null}
-      </aside>
+      </Sheet>
 
       {onDelete ? (
         <ConfirmDialog

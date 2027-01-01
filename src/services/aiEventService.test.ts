@@ -5,8 +5,8 @@ const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
 }))
 
-vi.mock('../lib/insforge/client.ts', () => ({
-  insforge: {
+vi.mock('../lib/backend/client.ts', () => ({
+  backend: {
     functions: {
       invoke: mocks.invoke,
     },

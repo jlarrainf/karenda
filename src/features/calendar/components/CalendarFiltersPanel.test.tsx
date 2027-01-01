@@ -19,22 +19,21 @@ describe('CalendarFiltersPanel', () => {
         onClose={onClose}
         onDateChange={onDateChange}
         onToggle={onToggle}
-        personalGroups={[{ id: 'group-1', name: 'Salud' }]}
-        subjects={[
-          { abbreviation: 'ALG', code: 'MAT-101', id: 'subject-1', name: 'Álgebra' },
-        ]}
+        personalGroups={[{ color: null, id: 'group-1', name: 'Salud' }]}
+        resultCount={2}
+        subjects={[{ color: '#2F625A', id: 'subject-1', name: 'Álgebra' }]}
       />,
     )
 
     expect(screen.getByRole('heading', { name: 'Filtros de eventos' })).toBeVisible()
-    expect(screen.getByLabelText('Álgebra (ALG)')).toBeInTheDocument()
+    expect(screen.getByLabelText('Álgebra')).toBeInTheDocument()
     expect(screen.getByLabelText('Salud')).toBeInTheDocument()
 
     await user.click(screen.getByLabelText('Académicos'))
     fireEvent.change(screen.getByLabelText('Desde'), {
       target: { value: '2026-09-01' },
     })
-    await user.click(screen.getByRole('button', { name: 'Cerrar filtros' }))
+    await user.click(screen.getByRole('button', { name: 'Ver 2 eventos' }))
     await user.click(screen.getByRole('button', { name: 'Limpiar filtros' }))
 
     expect(onToggle).toHaveBeenCalledWith('kinds', 'academic')
@@ -56,14 +55,15 @@ describe('CalendarFiltersPanel', () => {
         onDateChange={vi.fn()}
         onToggle={vi.fn()}
         personalGroups={[]}
+        resultCount={0}
         subjects={[]}
       />,
     )
 
     expect(
-      screen.getAllByText(
+      screen.getByText(
         'La fecha inicial debe ser anterior o igual a la fecha final.',
       ),
-    ).toHaveLength(2)
+    ).toBeVisible()
   })
 })

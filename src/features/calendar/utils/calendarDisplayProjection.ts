@@ -174,7 +174,7 @@ function mapHabitOccurrence(
     source: 'habit_occurrence',
     startDate: occurrence.localDate,
     statusLabel: HABIT_STATUS_LABELS[occurrence.status],
-    title: `Hábito: ${habit.name}`,
+    title: habit.name,
   }
 }
 
@@ -192,7 +192,7 @@ function mapRecurringTask(task: RecurringTask, today: LocalDate): CalendarDispla
     source: 'recurring_task_occurrence',
     startDate: task.nextDueDate,
     statusLabel: isOverdue ? 'Vencida' : 'Pendiente',
-    title: `Tarea: ${task.title}`,
+    title: task.title,
   }
 }
 

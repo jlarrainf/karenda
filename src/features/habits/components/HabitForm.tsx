@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react'
 import type { Habit, PersonalGroup, Subject } from '../../../types/domain.ts'
 import { Button } from '../../../components/ui/Button.tsx'
+import { ColorField } from '../../../components/ui/ColorField.tsx'
 import {
-  ColorField,
   SelectField,
+  SwitchField,
   TextAreaField,
   TextField,
 } from '../../../components/ui/FormField.tsx'
+import { SheetFooter } from '../../../components/ui/Sheet.tsx'
 import { getLocalDateKey, shiftDateKey } from '../../../lib/dates/dateUtils.ts'
 import {
   habitInputSchema,
@@ -14,12 +16,14 @@ import {
   type HabitInput,
   type HabitScheduleVersionInput,
 } from '../../../services/habitValidation.ts'
+import type { Weekday } from '../../../types/domain.ts'
 import { describeSchedule, formatHabitGoal } from '../utils/habitRecurrence.ts'
+import { RelationField } from './RelationField.tsx'
+import { ScheduleFields, WeekdayChips } from './ScheduleFields.tsx'
 
 interface HabitFormProps {
   habit?: Habit | null
   initialInput?: HabitInput
-  heading?: string
   isLoading: boolean
   personalGroups: Pick<PersonalGroup, 'id' | 'name'>[]
   subjects: Pick<Subject, 'id' | 'name'>[]
@@ -27,20 +31,35 @@ interface HabitFormProps {
   onSubmit: (input: HabitInput) => Promise<void>
   onSubmitFuture?: (input: HabitScheduleVersionInput) => Promise<void>
   mode?: 'habit' | 'future'
+  submitLabel?: string
 }
 
 type FormStep = 1 | 2 | 3 | 4 | 5
-type FrequencyPreset = 'daily' | 'selected' | 'weekly' | 'monthly' | 'every-n-days'
 
-const WEEKDAYS = [
-  [1, 'Lunes'],
-  [2, 'Martes'],
-  [3, 'Miércoles'],
-  [4, 'Jueves'],
-  [5, 'Viernes'],
-  [6, 'Sábado'],
-  [7, 'Domingo'],
-] as const
+const FORM_STEPS: { fields: string[]; label: string; value: FormStep }[] = [
+  {
+    fields: ['name', 'description', 'color', 'subjectId', 'personalGroupId'],
+    label: 'Básico',
+    value: 1,
+  },
+  { fields: ['trackingType', 'unit', 'goalValue'], label: 'Medición', value: 2 },
+  {
+    fields: ['schedule', 'startDate', 'endDate', 'effectiveFrom'],
+    label: 'Frecuencia',
+    value: 3,
+  },
+  {
+    fields: ['evaluationMode', 'quotaPeriod', 'missPolicy'],
+    label: 'Evaluación',
+    value: 4,
+  },
+  {
+    fields: ['statsEnabled', 'notePolicy', 'calendarEnabled', 'calendarSchedule'],
+    label: 'Opciones',
+    value: 5,
+  },
+]
+const FUTURE_STEPS: FormStep[] = [2, 3, 4]
 
 function defaultDraft(habit?: Habit | null): HabitInput {
   if (habit) {
@@ -122,18 +141,13 @@ function getVersionFieldErrors(
   }, {})
 }
 
-function getPreset(draft: HabitInput): FrequencyPreset {
-  if (draft.schedule.unit === 'month') return 'monthly'
-  if (draft.schedule.unit === 'week') {
-    return (draft.schedule.weekdays ?? []).length === 1 ? 'weekly' : 'selected'
-  }
-  return draft.schedule.interval === 1 ? 'daily' : 'every-n-days'
+function getStepWithError(errors: Record<string, string>): FormStep {
+  return FORM_STEPS.find((step) => step.fields.some((field) => errors[field]))?.value ?? 1
 }
 
 export function HabitForm({
   habit,
   initialInput,
-  heading,
   isLoading,
   personalGroups,
   subjects,
@@ -141,12 +155,13 @@ export function HabitForm({
   onSubmit,
   onSubmitFuture,
   mode = 'habit',
+  submitLabel,
 }: HabitFormProps) {
   const [draft, setDraft] = useState<HabitInput>(() => initialInput ?? defaultDraft(habit))
-  const [step, setStep] = useState<FormStep>(1)
-  const [frequencyPreset, setFrequencyPreset] = useState<FrequencyPreset>(() =>
-    getPreset(initialInput ?? defaultDraft(habit)),
+  const steps = FORM_STEPS.filter(
+    (item) => mode === 'habit' || FUTURE_STEPS.includes(item.value),
   )
+  const [step, setStep] = useState<FormStep>(mode === 'future' ? 3 : 1)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [effectiveFrom, setEffectiveFrom] = useState(
     () => habit?.startDate ?? getLocalDateKey(new Date().toISOString()),
@@ -170,63 +185,10 @@ export function HabitForm({
     })
   }
 
-  const updateSchedule = (patch: Partial<HabitInput['schedule']>) => {
-    setDraft((current) => ({ ...current, schedule: { ...current.schedule, ...patch } }))
-    setFieldErrors((current) => {
-      const next = { ...current }
-      delete next.schedule
-      return next
-    })
-  }
-
   const updateCalendarSchedule = (
     patch: Partial<NonNullable<HabitInput['calendarSchedule']>>,
   ) => {
     updateDraft('calendarSchedule', { ...calendarSchedule, ...patch })
-  }
-
-  const handlePresetChange = (preset: FrequencyPreset) => {
-    setFrequencyPreset(preset)
-    if (preset === 'daily')
-      updateSchedule({
-        unit: 'day',
-        interval: 1,
-        weekdays: [],
-        dayOfMonth: null,
-        anchorDate: null,
-      })
-    if (preset === 'every-n-days')
-      updateSchedule({
-        unit: 'day',
-        interval: 2,
-        weekdays: [],
-        dayOfMonth: null,
-        anchorDate: draft.startDate ?? getLocalDateKey(new Date().toISOString()),
-      })
-    if (preset === 'weekly')
-      updateSchedule({
-        unit: 'week',
-        interval: 1,
-        weekdays: [1],
-        dayOfMonth: null,
-        anchorDate: null,
-      })
-    if (preset === 'selected')
-      updateSchedule({
-        unit: 'week',
-        interval: 1,
-        weekdays: [1, 3, 5],
-        dayOfMonth: null,
-        anchorDate: null,
-      })
-    if (preset === 'monthly')
-      updateSchedule({
-        unit: 'month',
-        interval: 1,
-        weekdays: [],
-        dayOfMonth: 1,
-        anchorDate: null,
-      })
   }
 
   const summary = useMemo(() => {
@@ -235,7 +197,7 @@ export function HabitForm({
       draft.goalValue,
       draft.unit ?? null,
     )
-    return `${draft.name.trim() || 'Nuevo hábito'}: ${goal} · ${describeSchedule(draft.schedule as Habit['schedule'])}`
+    return `${draft.name.trim() || 'Nuevo hábito'}: ${goal.toLocaleLowerCase('es')}, ${describeSchedule(draft.schedule as Habit['schedule']).toLocaleLowerCase('es')}`
   }, [draft])
 
   const handleSubmit = async () => {
@@ -253,7 +215,7 @@ export function HabitForm({
 
       if (Object.keys(errors).length > 0) {
         setFieldErrors(errors)
-        setStep(3)
+        setStep(getStepWithError(errors))
         return
       }
 
@@ -264,73 +226,81 @@ export function HabitForm({
     const errors = getFieldErrors(draft)
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors)
-      setStep(1)
+      setStep(getStepWithError(errors))
       return
     }
     await onSubmit(draft)
   }
 
+  const stepIndex = steps.findIndex((item) => item.value === step)
+  const previousStep = steps[stepIndex - 1]
+  const nextStep = steps[stepIndex + 1]
+  const isEditing = Boolean(habit) || Boolean(initialInput)
+  const canSaveNow = isEditing || !nextStep
+
   return (
-    <section
-      aria-labelledby="habit-form-title"
-      className="rounded-panel border border-border bg-surface p-5 sm:p-6"
+    <form
+      aria-busy={isLoading}
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (canSaveNow) void handleSubmit()
+        else if (nextStep) setStep(nextStep.value)
+      }}
     >
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-brand">
-            Paso {step} de 5
-          </p>
-          <h2
-            className="mt-2 text-xl font-bold tracking-tight text-ink"
-            id="habit-form-title"
-          >
-            {heading ?? (mode === 'future'
-              ? 'Nueva regla futura'
-              : habit
-                ? 'Editar hábito'
-                : 'Nuevo hábito')}
-          </h2>
-        </div>
-        <Button onClick={onCancel} variant="ghost">
-          Cancelar
-        </Button>
-      </div>
+      <ol aria-label="Pasos del formulario" className="flex gap-1.5">
+        {steps.map((item, index) => {
+          const hasError = item.fields.some((field) => fieldErrors[field])
+
+          return (
+            <li className="min-w-0 flex-1" key={item.value}>
+              <button
+                aria-current={step === item.value ? 'step' : undefined}
+                className={`flex min-h-11 w-full flex-col gap-2 rounded-tile pt-1 text-left text-[0.6875rem] font-medium tracking-tight sm:text-[0.8125rem] sm:tracking-normal transition-colors duration-state ${
+                  hasError
+                    ? 'text-danger'
+                    : step === item.value
+                      ? 'text-ink'
+                      : 'text-ink-muted hover:text-ink'
+                }`}
+                onClick={() => setStep(item.value)}
+                type="button"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-1 w-full rounded-full ${
+                    hasError
+                      ? 'bg-danger'
+                      : index <= stepIndex
+                        ? 'bg-brand'
+                        : 'bg-surface-strong'
+                  }`}
+                />
+                <span className="truncate">{item.label}</span>
+              </button>
+            </li>
+          )
+        })}
+      </ol>
 
       <p
-        className="mt-5 rounded-control bg-brand-soft px-3 py-2 text-sm font-semibold leading-6 text-brand"
+        className="mt-3 rounded-control bg-surface-subtle px-3.5 py-2.5 text-sm leading-6 text-ink-muted"
         role="status"
       >
         {summary}
       </p>
 
-      <div className="mt-5 flex flex-wrap gap-2" aria-label="Pasos del formulario">
-        {[1, 2, 3, 4, 5].map((item) => (
-          <button
-            aria-current={step === item ? 'step' : undefined}
-            className={[
-              'min-h-11 rounded-control border px-3 text-sm font-semibold transition-colors duration-state focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft',
-              step === item
-                ? 'border-brand bg-brand text-surface'
-                : 'border-border text-ink-muted hover:bg-surface-subtle',
-            ].join(' ')}
-            key={item}
-            onClick={() => setStep(item as FormStep)}
-            type="button"
-          >
-            {item}
-          </button>
-        ))}
-      </div>
-
       <div className="mt-6 space-y-5">
         {step === 1 ? (
-          <div className="space-y-5">
+          <>
             <TextField
               autoComplete="off"
+              data-initial-focus
               error={fieldErrors.name}
               id="habit-name"
               label="Nombre"
               onChange={(event) => updateDraft('name', event.target.value)}
+              placeholder="Leer, entrenar, repasar inglés…"
               required
               value={draft.name}
             />
@@ -341,238 +311,150 @@ export function HabitForm({
               onChange={(event) =>
                 updateDraft('description', event.target.value || null)
               }
-              rows={3}
+              optional
               value={draft.description ?? ''}
             />
-            <div className="grid gap-5 sm:grid-cols-2">
-              <ColorField
-                error={fieldErrors.color}
-                id="habit-color"
-                label="Color opcional"
-                onChange={(event) => updateDraft('color', event.target.value)}
-                value={draft.color ?? '#5E6B65'}
-              />
-              <SelectField
-                error={fieldErrors.subjectId || fieldErrors.personalGroupId}
-                id="habit-relation"
-                label="Relación opcional"
-                onChange={(event) => {
-                  const value = event.target.value || null
-                  if (value?.startsWith('subject:')) {
-                    updateDraft('subjectId', value.slice(8))
-                    updateDraft('personalGroupId', null)
-                  } else if (value?.startsWith('group:')) {
-                    updateDraft('personalGroupId', value.slice(6))
-                    updateDraft('subjectId', null)
-                  } else {
-                    updateDraft('subjectId', null)
-                    updateDraft('personalGroupId', null)
-                  }
-                }}
-                value={
-                  draft.subjectId
-                    ? `subject:${draft.subjectId}`
-                    : draft.personalGroupId
-                      ? `group:${draft.personalGroupId}`
-                      : ''
-                }
-              >
-                <option value="">Sin relación</option>
-                <optgroup label="Asignaturas">
-                  {subjects.map((subject) => (
-                    <option key={subject.id} value={`subject:${subject.id}`}>
-                      {subject.name}
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="Grupos personales">
-                  {personalGroups.map((group) => (
-                    <option key={group.id} value={`group:${group.id}`}>
-                      {group.name}
-                    </option>
-                  ))}
-                </optgroup>
-              </SelectField>
-            </div>
-          </div>
+            <RelationField
+              error={fieldErrors.subjectId || fieldErrors.personalGroupId}
+              id="habit-relation"
+              onChange={({ personalGroupId, subjectId }) => {
+                updateDraft('subjectId', subjectId)
+                updateDraft('personalGroupId', personalGroupId)
+              }}
+              personalGroups={personalGroups}
+              subjects={subjects}
+              value={draft}
+            />
+            <ColorField
+              allowsNone
+              error={fieldErrors.color}
+              id="habit-color"
+              label="Color"
+              onChange={(color) => updateDraft('color', color)}
+              value={draft.color ?? null}
+            />
+          </>
         ) : null}
 
         {step === 2 ? (
-          <div className="grid gap-5 sm:grid-cols-2">
-            <SelectField
-              error={fieldErrors.trackingType}
-              id="habit-tracking-type"
-              disabled={mode === 'future'}
-              label="Tipo de seguimiento"
-              onChange={(event) => {
-                const trackingType = event.target.value as HabitInput['trackingType']
-                updateDraft('trackingType', trackingType)
-                updateDraft(
-                  'unit',
-                  trackingType === 'boolean'
-                    ? null
-                    : trackingType === 'duration'
-                      ? 'minutos'
-                      : 'unidades',
-                )
-                updateDraft('goalValue', trackingType === 'boolean' ? 1 : 1)
-              }}
-              value={draft.trackingType}
-            >
-              <option value="boolean">Casilla de cumplimiento</option>
-              <option value="count">Cantidad</option>
-              <option value="duration">Duración</option>
-            </SelectField>
-            {draft.trackingType !== 'boolean' ? (
+          <>
+            {mode === 'habit' ? (
+              <SelectField
+                error={fieldErrors.trackingType}
+                id="habit-tracking-type"
+                label="Cómo lo mides"
+                onChange={(event) => {
+                  const trackingType = event.target.value as HabitInput['trackingType']
+                  updateDraft('trackingType', trackingType)
+                  updateDraft(
+                    'unit',
+                    trackingType === 'boolean'
+                      ? null
+                      : trackingType === 'duration'
+                        ? 'minutos'
+                        : 'unidades',
+                  )
+                  updateDraft('goalValue', 1)
+                }}
+                value={draft.trackingType}
+              >
+                <option value="boolean">Casilla de cumplimiento</option>
+                <option value="count">Cantidad</option>
+                <option value="duration">Duración</option>
+              </SelectField>
+            ) : null}
+            <div className="grid grid-cols-2 gap-3">
               <TextField
-                disabled={mode === 'future'}
-                error={fieldErrors.unit}
-                id="habit-unit"
-                label="Unidad"
-                onChange={(event) => updateDraft('unit', event.target.value)}
-                required
-                value={draft.unit ?? ''}
-              />
-            ) : null}
-            <TextField
-              error={fieldErrors.goalValue}
-              id="habit-goal"
-              label="Meta por ocurrencia o periodo"
-              min="1"
-              onChange={(event) => updateDraft('goalValue', Number(event.target.value))}
-              required
-              type="number"
-              value={draft.goalValue}
-            />
-          </div>
-        ) : null}
-
-        {step === 3 ? (
-          <div className="space-y-5">
-            <SelectField
-              id="habit-frequency"
-              label="Frecuencia"
-              onChange={(event) =>
-                handlePresetChange(event.target.value as FrequencyPreset)
-              }
-              value={frequencyPreset}
-            >
-              <option value="daily">Todos los días</option>
-              <option value="selected">Días seleccionados</option>
-              <option value="weekly">Cada semana</option>
-              <option value="monthly">Cada mes</option>
-              <option value="every-n-days">Cada N días</option>
-            </SelectField>
-            {frequencyPreset === 'selected' || frequencyPreset === 'weekly' ? (
-              <fieldset>
-                <legend className="text-sm font-semibold text-ink">Días activos</legend>
-                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {WEEKDAYS.map(([value, label]) => (
-                    <label
-                      className="flex min-h-11 items-center gap-2 rounded-control border border-border px-3 text-sm text-ink"
-                      key={value}
-                    >
-                      <input
-                        checked={(draft.schedule.weekdays ?? []).includes(value)}
-                        className="size-4 accent-brand"
-                        onChange={(event) => {
-                          const weekdays = event.target.checked
-                            ? [...(draft.schedule.weekdays ?? []), value]
-                            : (draft.schedule.weekdays ?? []).filter(
-                                (day) => day !== value,
-                              )
-                          updateSchedule({
-                            weekdays: weekdays as HabitInput['schedule']['weekdays'],
-                          })
-                        }}
-                        type="checkbox"
-                      />
-                      {label}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            ) : null}
-            {frequencyPreset === 'every-n-days' ? (
-              <div className="grid gap-5 sm:grid-cols-2">
-                <TextField
-                  id="habit-interval"
-                  label="Cada cuántos días"
-                  min="2"
-                  onChange={(event) =>
-                    updateSchedule({ interval: Number(event.target.value) })
-                  }
-                  type="number"
-                  value={draft.schedule.interval}
-                />
-                <TextField
-                  id="habit-anchor-date"
-                  label="Fecha ancla"
-                  onChange={(event) =>
-                    updateSchedule({ anchorDate: event.target.value })
-                  }
-                  type="date"
-                  value={draft.schedule.anchorDate ?? draft.startDate}
-                />
-              </div>
-            ) : null}
-            {frequencyPreset === 'monthly' ? (
-              <TextField
-                id="habit-day-of-month"
-                hint="Los días 29, 30 y 31 usan el último día disponible cuando el mes es más corto."
-                label="Día del mes"
-                max="31"
+                error={fieldErrors.goalValue}
+                id="habit-goal"
+                label="Meta"
                 min="1"
                 onChange={(event) =>
-                  updateSchedule({ dayOfMonth: Number(event.target.value) })
+                  updateDraft('goalValue', Number(event.target.value))
                 }
-                type="number"
-                value={draft.schedule.dayOfMonth ?? 1}
-              />
-            ) : null}
-            <div className="grid gap-5 sm:grid-cols-2">
-              <TextField
-                error={fieldErrors.startDate}
-                id="habit-start-date"
-                label="Fecha de inicio"
-                onChange={(event) => updateDraft('startDate', event.target.value)}
                 required
-                type="date"
-                value={draft.startDate}
+                type="number"
+                value={draft.goalValue}
               />
-              <TextField
-                error={fieldErrors.endDate}
-                id="habit-end-date"
-                label="Fecha final opcional"
-                onChange={(event) => updateDraft('endDate', event.target.value || null)}
-                type="date"
-                value={draft.endDate ?? ''}
-              />
-              {mode === 'future' ? (
+              {draft.trackingType !== 'boolean' ? (
                 <TextField
-                  error={fieldErrors.effectiveFrom}
-                  id="habit-effective-from"
-                  label="Fecha efectiva"
-                  min={minimumFutureDate}
-                  onChange={(event) => setEffectiveFrom(event.target.value)}
+                  disabled={mode === 'future'}
+                  error={fieldErrors.unit}
+                  id="habit-unit"
+                  label="Unidad"
+                  onChange={(event) => updateDraft('unit', event.target.value)}
                   required
-                  type="date"
-                  value={effectiveFrom}
+                  value={draft.unit ?? ''}
                 />
               ) : null}
             </div>
-          </div>
+            <p className="text-[0.8125rem] leading-5 text-ink-muted">
+              La meta se cumple en cada día programado, o en el periodo completo si eliges
+              una cuota en Evaluación.
+            </p>
+          </>
+        ) : null}
+
+        {step === 3 ? (
+          <>
+            {mode === 'future' ? (
+              <TextField
+                error={fieldErrors.effectiveFrom}
+                hint="Los registros anteriores a esta fecha no cambian."
+                id="habit-effective-from"
+                label="Aplicar desde"
+                min={minimumFutureDate}
+                onChange={(event) => {
+                  setEffectiveFrom(event.target.value)
+                  setFieldErrors({})
+                }}
+                required
+                type="date"
+                value={effectiveFrom}
+              />
+            ) : null}
+            <ScheduleFields
+              error={fieldErrors.schedule}
+              idPrefix="habit"
+              onChange={(schedule) => updateDraft('schedule', schedule)}
+              schedule={draft.schedule}
+              startDate={draft.startDate ?? getLocalDateKey(new Date().toISOString())}
+            />
+            {mode === 'habit' ? (
+              <div className="grid grid-cols-2 gap-3">
+                <TextField
+                  error={fieldErrors.startDate}
+                  id="habit-start-date"
+                  label="Fecha de inicio"
+                  onChange={(event) => updateDraft('startDate', event.target.value)}
+                  required
+                  type="date"
+                  value={draft.startDate}
+                />
+                <TextField
+                  error={fieldErrors.endDate}
+                  id="habit-end-date"
+                  label="Fecha final"
+                  onChange={(event) =>
+                    updateDraft('endDate', event.target.value || null)
+                  }
+                  optional
+                  type="date"
+                  value={draft.endDate ?? ''}
+                />
+              </div>
+            ) : null}
+          </>
         ) : null}
 
         {step === 4 ? (
-          <div className="grid gap-5 sm:grid-cols-2">
+          <>
             <SelectField
               error={fieldErrors.evaluationMode}
               id="habit-evaluation-mode"
               label="Forma de evaluación"
               onChange={(event) => {
-                const evaluationMode = event.target
-                  .value as HabitInput['evaluationMode']
+                const evaluationMode = event.target.value as HabitInput['evaluationMode']
                 updateDraft('evaluationMode', evaluationMode)
                 updateDraft(
                   'quotaPeriod',
@@ -581,14 +463,14 @@ export function HabitForm({
               }}
               value={draft.evaluationMode}
             >
-              <option value="scheduled_occurrence">Por ocurrencia programada</option>
+              <option value="scheduled_occurrence">Por cada día programado</option>
               <option value="period_quota">Por cuota acumulada</option>
             </SelectField>
             {draft.evaluationMode === 'period_quota' ? (
               <SelectField
                 error={fieldErrors.quotaPeriod}
                 id="habit-quota-period"
-                label="Periodo de cuota"
+                label="Periodo de la cuota"
                 onChange={(event) =>
                   updateDraft(
                     'quotaPeriod',
@@ -606,44 +488,29 @@ export function HabitForm({
               id="habit-miss-policy"
               label="Qué ocurre si no se registra"
               onChange={(event) =>
-                updateDraft(
-                  'missPolicy',
-                  event.target.value as HabitInput['missPolicy'],
-                )
+                updateDraft('missPolicy', event.target.value as HabitInput['missPolicy'])
               }
               value={draft.missPolicy}
             >
               <option value="mark_missed">Marcar como Incumplido</option>
               <option value="keep_pending">Mantener Pendiente</option>
             </SelectField>
-          </div>
+          </>
         ) : null}
 
         {step === 5 ? (
-          <div className="space-y-5">
-            {mode === 'future' ? (
-              <p className="rounded-control bg-brand-soft px-3 py-2 text-sm leading-6 text-brand">
-                Esta regla se aplicará desde la fecha efectiva y no cambia los registros
-                anteriores.
-              </p>
-            ) : null}
-            <label className="flex min-h-11 items-center gap-3 text-sm font-semibold text-ink">
-              <input
-                checked={draft.statsEnabled}
-                className="size-4 accent-brand"
-                onChange={(event) => updateDraft('statsEnabled', event.target.checked)}
-                type="checkbox"
-              />
-              Activar estadísticas y rachas
-            </label>
+          <>
+            <SwitchField
+              checked={draft.statsEnabled}
+              id="habit-stats-enabled"
+              label="Estadísticas y rachas"
+              onChange={(event) => updateDraft('statsEnabled', event.target.checked)}
+            />
             <SelectField
               id="habit-note-policy"
               label="Notas del hábito"
               onChange={(event) =>
-                updateDraft(
-                  'notePolicy',
-                  event.target.value as HabitInput['notePolicy'],
-                )
+                updateDraft('notePolicy', event.target.value as HabitInput['notePolicy'])
               }
               value={draft.notePolicy}
             >
@@ -652,27 +519,25 @@ export function HabitForm({
               <option value="daily">Notas diarias</option>
               <option value="both">Nota general y notas diarias</option>
             </SelectField>
-            <label className="flex min-h-11 items-center gap-3 text-sm font-semibold text-ink">
-              <input
-                checked={draft.calendarEnabled}
-                className="size-4 accent-brand"
-                onChange={(event) => {
-                  const enabled = event.target.checked
-                  updateDraft('calendarEnabled', enabled)
-                  updateDraft(
-                    'calendarSchedule',
-                    enabled ? { mode: 'rule', weekdays: [], dates: [] } : null,
-                  )
-                }}
-                type="checkbox"
-              />
-              Mostrar proyección de solo lectura en Calendario
-            </label>
+            <SwitchField
+              checked={draft.calendarEnabled}
+              hint="Aparece junto a tus eventos, solo para consultarlo."
+              id="habit-calendar-enabled"
+              label="Mostrar en el calendario"
+              onChange={(event) => {
+                const isEnabled = event.target.checked
+                updateDraft('calendarEnabled', isEnabled)
+                updateDraft(
+                  'calendarSchedule',
+                  isEnabled ? { dates: [], mode: 'rule', weekdays: [] } : null,
+                )
+              }}
+            />
             {draft.calendarEnabled ? (
-              <div className="space-y-4 rounded-control border border-border bg-surface-subtle p-4">
+              <>
                 <SelectField
                   id="habit-calendar-mode"
-                  label="Días de la proyección"
+                  label="Días que se muestran"
                   onChange={(event) =>
                     updateCalendarSchedule({
                       mode: event.target.value as NonNullable<
@@ -682,53 +547,28 @@ export function HabitForm({
                   }
                   value={calendarSchedule.mode}
                 >
-                  <option value="rule">Días de la regla del hábito</option>
-                  <option value="active_days">Todos los días activos</option>
-                  <option value="custom">Selección personalizada</option>
+                  <option value="rule">Los de la frecuencia del hábito</option>
+                  <option value="active_days">Solo algunos días de la semana</option>
+                  <option value="custom">Fechas elegidas</option>
                 </SelectField>
                 {calendarSchedule.mode === 'active_days' ? (
-                  <fieldset>
-                    <legend className="text-sm font-semibold text-ink">
-                      Días activos opcionales
-                    </legend>
-                    <p className="mt-1 text-sm leading-6 text-ink-muted">
-                      Si no seleccionas días, se usarán los días de la regla.
+                  <>
+                    <WeekdayChips
+                      legend="Días de la semana"
+                      onChange={(weekdays) => updateCalendarSchedule({ weekdays })}
+                      value={(calendarSchedule.weekdays ?? []) as Weekday[]}
+                    />
+                    <p className="text-[0.8125rem] leading-5 text-ink-muted">
+                      Si no eliges ninguno, se usan los de la frecuencia.
                     </p>
-                    <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                      {WEEKDAYS.map(([value, label]) => (
-                        <label
-                          className="flex min-h-11 items-center gap-2 rounded-control border border-border bg-surface px-3 text-sm text-ink"
-                          key={`calendar-${value}`}
-                        >
-                          <input
-                            checked={(calendarSchedule.weekdays ?? []).includes(value)}
-                            className="size-4 accent-brand"
-                            onChange={(event) => {
-                              const weekdays = event.target.checked
-                                ? [...(calendarSchedule.weekdays ?? []), value]
-                                : (calendarSchedule.weekdays ?? []).filter(
-                                    (day) => day !== value,
-                                  )
-                              updateCalendarSchedule({
-                                weekdays: weekdays as NonNullable<
-                                  HabitInput['calendarSchedule']
-                                >['weekdays'],
-                              })
-                            }}
-                            type="checkbox"
-                          />
-                          {label}
-                        </label>
-                      ))}
-                    </div>
-                  </fieldset>
+                  </>
                 ) : null}
                 {calendarSchedule.mode === 'custom' ? (
                   <TextField
                     error={fieldErrors.calendarSchedule}
                     hint="Usa formato AAAA-MM-DD y separa varias fechas con comas."
                     id="habit-calendar-dates"
-                    label="Fechas personalizadas"
+                    label="Fechas elegidas"
                     onChange={(event) =>
                       updateCalendarSchedule({
                         dates: event.target.value
@@ -738,43 +578,51 @@ export function HabitForm({
                       })
                     }
                     placeholder="2026-09-10, 2026-09-15"
-                    type="text"
                     value={(calendarSchedule.dates ?? []).join(', ')}
                   />
                 ) : null}
-              </div>
+              </>
             ) : null}
-          </div>
+          </>
         ) : null}
       </div>
 
-      <div className="mt-6 flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:justify-end">
-        {step > 1 ? (
+      <SheetFooter>
+        {previousStep ? (
           <Button
-            onClick={() => setStep((current) => (current - 1) as FormStep)}
+            className="mr-auto"
+            disabled={isLoading}
+            onClick={() => setStep(previousStep.value)}
             variant="ghost"
           >
             Anterior
           </Button>
-        ) : null}
-        {step < 5 ? (
+        ) : (
           <Button
-            onClick={() => setStep((current) => (current + 1) as FormStep)}
-            variant="secondary"
+            className="mr-auto"
+            disabled={isLoading}
+            onClick={onCancel}
+            variant="ghost"
+          >
+            Cancelar
+          </Button>
+        )}
+        {nextStep ? (
+          <Button
+            onClick={() => setStep(nextStep.value)}
+            variant={isEditing ? 'secondary' : 'primary'}
           >
             Siguiente
           </Button>
         ) : null}
-        {step === 5 ? (
-          <Button
-            isLoading={isLoading}
-            loadingLabel="Guardando…"
-            onClick={() => void handleSubmit()}
-          >
-            Guardar hábito
+        {canSaveNow ? (
+          <Button isLoading={isLoading} loadingLabel="Guardando…" type="submit">
+            {mode === 'future'
+              ? 'Guardar regla futura'
+              : (submitLabel ?? (habit ? 'Guardar cambios' : 'Guardar hábito'))}
           </Button>
         ) : null}
-      </div>
-    </section>
+      </SheetFooter>
+    </form>
   )
 }

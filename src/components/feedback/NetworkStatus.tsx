@@ -27,7 +27,7 @@ export function NetworkStatus() {
   return (
     <div
       aria-live="polite"
-      className="border-b border-warning/30 bg-warning-soft px-4 py-2 text-center text-sm font-medium text-warning sm:px-6 lg:px-8"
+      className="bg-warning-soft px-4 py-2 text-center text-sm font-medium leading-6 text-warning"
       role="status"
     >
       Sin conexión. Comprueba tu conexión antes de guardar cambios.

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { UserSchema } from '@insforge/sdk'
+import type { AccountUser } from '../types/account.ts'
 import {
   getCurrentUser,
   onAuthStateChange,
@@ -15,7 +15,7 @@ import { useNoteStore } from './noteStore.ts'
 import { useRecurringTaskStore } from './recurringTaskStore.ts'
 import { useSessionStore } from './sessionStore.ts'
 import { SESSION_EXPIRED_EVENT } from '../services/errors.ts'
-import { clearPersistedAuthSession } from '../lib/insforge/client.ts'
+import { clearPersistedAuthSession } from '../lib/backend/client.ts'
 
 vi.mock('../services/authService.ts', () => ({
   getCurrentUser: vi.fn(),
@@ -26,14 +26,14 @@ vi.mock('../services/authService.ts', () => ({
   verifyEmail: vi.fn(),
 }))
 
-vi.mock('../lib/insforge/client.ts', () => ({
+vi.mock('../lib/backend/client.ts', () => ({
   clearPersistedAuthSession: vi.fn(),
 }))
 
 const user = {
   email: 'estudiante@example.com',
   id: '11111111-1111-4111-8111-111111111111',
-} as UserSchema
+} as AccountUser
 
 const mockedGetCurrentUser = vi.mocked(getCurrentUser)
 const mockedOnAuthStateChange = vi.mocked(onAuthStateChange)
@@ -77,7 +77,7 @@ describe('sessionStore', () => {
   })
 
   it('shares concurrent session checks instead of refreshing twice', async () => {
-    let resolveUser: ((value: UserSchema) => void) | undefined
+    let resolveUser: ((value: AccountUser) => void) | undefined
     mockedGetCurrentUser.mockImplementation(
       () =>
         new Promise((resolve) => {
@@ -120,8 +120,6 @@ describe('sessionStore', () => {
     useNoteStore.setState({ isLoaded: true })
     useRecurringTaskStore.setState({ isLoaded: true })
     mockedSignIn.mockResolvedValue({
-      accessToken: 'token',
-      refreshToken: null,
       user,
     })
 
@@ -142,14 +140,10 @@ describe('sessionStore', () => {
 
   it('does not activate a session before email verification succeeds', async () => {
     mockedRegister.mockResolvedValue({
-      accessToken: null,
       requiresEmailVerification: true,
-      refreshToken: null,
       user: null,
     })
     mockedVerifyEmail.mockResolvedValue({
-      accessToken: 'token',
-      refreshToken: null,
       user,
     })
 

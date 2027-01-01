@@ -1,6 +1,12 @@
-import { createClient } from 'npm:@insforge/sdk'
+import {
+  allowedOrigins,
+  backendUrl,
+  CLIENT_HEADERS,
+  createClient,
+  webOrigin,
+} from './_shared/backend.ts'
 
-const BASE_URL = Deno.env.get('INSFORGE_BASE_URL') ?? ''
+const BASE_URL = backendUrl()
 const OPENROUTER_API_KEY = Deno.env.get('OPENROUTER_API_KEY') ?? ''
 const MODELS = [
   'minimax/minimax-m3:free',
@@ -15,12 +21,7 @@ const MODEL_TIMEOUT_MS = 15_000
 const RATE_LIMIT = 10
 const RATE_WINDOW_MS = 10 * 60 * 1000
 
-const ALLOWED_ORIGINS = new Set([
-  'https://5zz5dxgt.insforge.site',
-  'https://karenda.insforge.site',
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
-])
+const ALLOWED_ORIGINS = allowedOrigins()
 
 const REVIEW_FLAGS = [
   'missing_subject',
@@ -103,7 +104,7 @@ function getBearerToken(request: Request): string | null {
 function getCorsHeaders(request: Request): HeadersInit {
   const origin = request.headers.get('Origin')
   const headers: Record<string, string> = {
-    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Allow-Headers': CLIENT_HEADERS,
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     Vary: 'Origin',
   }
@@ -153,7 +154,7 @@ async function getAuthenticatedUser(request: Request): Promise<{
     throw new RequestError(401, 'UNAUTHORIZED', 'La sesión web no es válida.')
   }
 
-  const client = createClient({ baseUrl: BASE_URL, accessToken })
+  const client = createClient({ accessToken })
   const { data, error } = await client.auth.getCurrentUser()
 
   if (error || !data?.user?.id) {
@@ -247,10 +248,10 @@ function isUuid(value: unknown): value is string {
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
 }
 
-function normalizeCatalogReference(
+function normalizeCatalogReference<T extends { id: string; name: string }>(
   value: unknown,
-  items: Array<{ id: string; name: string }>,
-  aliases: (item: { id: string; name: string }) => string[] = (item) => [item.name],
+  items: T[],
+  aliases: (item: T) => string[] = (item) => [item.name],
 ): string | null {
   if (value === null || value === undefined) {
     return null
@@ -924,7 +925,7 @@ async function fetchModelResponse(
       headers: {
         Authorization: `Bearer ${OPENROUTER_API_KEY}`,
         'Content-Type': 'application/json',
-        'HTTP-Referer': 'https://5zz5dxgt.insforge.site',
+        'HTTP-Referer': webOrigin(),
         'X-Title': 'Karenda',
       },
       body: JSON.stringify(body),

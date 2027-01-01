@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Database } from '../lib/insforge/database.types.ts'
+import type { Database } from '../lib/backend/database.types.ts'
 import { createEvent, deleteEvent, listAllEvents, listEvents, updateEvent } from './eventService.ts'
 import {
   createNote,
@@ -53,8 +53,8 @@ const mocks = vi.hoisted(() => {
   }
 })
 
-vi.mock('../lib/insforge/client.ts', () => ({
-  insforge: {
+vi.mock('../lib/backend/client.ts', () => ({
+  backend: {
     database: {
       from: mocks.databaseFrom,
     },

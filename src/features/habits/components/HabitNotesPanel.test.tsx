@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Habit, HabitNote } from '../../../types/domain.ts'
@@ -87,6 +87,10 @@ describe('HabitNotesPanel', () => {
     expect(document.querySelector('script')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Eliminar' }))
+    expect(mockedDeleteHabitNote).not.toHaveBeenCalled()
+
+    const dialog = screen.getByRole('alertdialog', { name: '¿Eliminar Lectura?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Eliminar nota' }))
 
     await vi.waitFor(() => expect(mockedDeleteHabitNote).toHaveBeenCalledWith(note.id))
     expect(screen.queryByRole('button', { name: /Lectura/ })).not.toBeInTheDocument()

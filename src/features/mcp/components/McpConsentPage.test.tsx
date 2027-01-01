@@ -4,10 +4,11 @@ import { MemoryRouter } from 'react-router-dom'
 import { McpConsentPage } from './McpConsentPage.tsx'
 
 const mocks = vi.hoisted(() => ({
-  getCurrentAccessToken: vi.fn(() => 'access-token'),
+  getCurrentAccessToken: vi.fn(async () => 'access-token'),
+  getMcpBaseUrl: () => 'https://mcp.example/karenda-mcp',
 }))
 
-vi.mock('../../../lib/insforge/client.ts', () => mocks)
+vi.mock('../../../lib/backend/client.ts', () => mocks)
 
 const requestId = '11111111-1111-4111-8111-111111111111'
 const consentRequest = {
@@ -25,8 +26,7 @@ const consentRequest = {
 
 describe('McpConsentPage', () => {
   beforeEach(() => {
-    vi.stubEnv('VITE_KARENDA_MCP_URL', 'https://mcp.example/karenda-mcp')
-    mocks.getCurrentAccessToken.mockReturnValue('access-token')
+    mocks.getCurrentAccessToken.mockResolvedValue('access-token')
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
@@ -37,7 +37,6 @@ describe('McpConsentPage', () => {
   })
 
   afterEach(() => {
-    vi.unstubAllEnvs()
     vi.unstubAllGlobals()
   })
 

@@ -1,8 +1,8 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('../lib/insforge/client.ts', () => ({
-  isInsForgeConfigured: false,
+vi.mock('../lib/backend/client.ts', () => ({
+  isBackendConfigured: false,
 }))
 
 import App from './App.tsx'

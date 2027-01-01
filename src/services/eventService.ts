@@ -1,13 +1,13 @@
-import { insforge } from '../lib/insforge/client.ts'
-import type { Database } from '../lib/insforge/database.types.ts'
+import { backend } from '../lib/backend/client.ts'
+import type { Database } from '../lib/backend/database.types.ts'
 import type { CalendarEvent, EventStatus } from '../types/domain.ts'
 import { localDateStartToIso, utcDateStartToIso } from '../lib/dates/dateUtils.ts'
 import { requireCurrentUserId } from './authService.ts'
 import {
   AppError,
-  runInsForge,
-  runInsForgeAction,
-  runInsForgeOptional,
+  runBackend,
+  runBackendAction,
+  runBackendOptional,
 } from './errors.ts'
 import {
   entityIdSchema,
@@ -129,9 +129,9 @@ export async function listEvents(range: EventRange): Promise<CalendarEvent[]> {
   const allDayStartAt = utcDateStartToIso(startDateKey)
   const allDayEndAt = utcDateStartToIso(endDateKey)
 
-  const data = await runInsForge<EventRow[]>(
+  const data = await runBackend<EventRow[]>(
     () =>
-      insforge.database
+      backend.database
         .from('events')
         .select(EVENT_COLUMNS)
         .eq('owner_id', ownerId)
@@ -154,9 +154,9 @@ export async function listUpcomingEvents(startAt: string): Promise<CalendarEvent
   const timedStartAt = serializeQueryBoundary(parsedStartAt)
   const allDayStartAt = utcDateStartToIso(startDateKey)
 
-  const data = await runInsForge<EventRow[]>(
+  const data = await runBackend<EventRow[]>(
     () =>
-      insforge.database
+      backend.database
         .from('events')
         .select(EVENT_COLUMNS)
         .eq('owner_id', ownerId)
@@ -177,9 +177,9 @@ export async function listAllEvents(): Promise<CalendarEvent[]> {
   const allRows: EventRow[] = []
 
   for (let offset = 0; ; offset += PHONE_CALENDAR_PAGE_SIZE) {
-    const page = await runInsForge<EventRow[]>(
+    const page = await runBackend<EventRow[]>(
       () =>
-        insforge.database
+        backend.database
           .from('events')
           .select(EVENT_COLUMNS)
           .eq('owner_id', ownerId)
@@ -197,9 +197,9 @@ export async function listAllEvents(): Promise<CalendarEvent[]> {
 export async function getEvent(id: string): Promise<CalendarEvent | null> {
   const ownerId = await requireCurrentUserId()
   const parsedId = parseInput(entityIdSchema, id)
-  const data = await runInsForgeOptional<EventRow>(
+  const data = await runBackendOptional<EventRow>(
     () =>
-      insforge.database
+      backend.database
         .from('events')
         .select(EVENT_COLUMNS)
         .eq('id', parsedId)
@@ -214,9 +214,9 @@ export async function getEvent(id: string): Promise<CalendarEvent | null> {
 export async function createEvent(input: EventInput): Promise<CalendarEvent> {
   const ownerId = await requireCurrentUserId()
   const parsed = parseInput(eventInputSchema, input)
-  const data = await runInsForge<EventRow>(
+  const data = await runBackend<EventRow>(
     () =>
-      insforge.database
+      backend.database
         .from('events')
         .insert([toEventPayload(ownerId, parsed)])
         .select(EVENT_COLUMNS)
@@ -244,9 +244,9 @@ export async function updateEvent(
     ...eventToInput(existing),
     ...parsedPatch,
   })
-  const data = await runInsForge<EventRow>(
+  const data = await runBackend<EventRow>(
     () =>
-      insforge.database
+      backend.database
         .from('events')
         .update(toEventPayload(ownerId, parsed))
         .eq('id', parsedId)
@@ -268,9 +268,9 @@ export async function deleteEvent(id: string): Promise<void> {
     throw new AppError('not_found', 'No se encontró el evento.')
   }
 
-  await runInsForgeAction(
+  await runBackendAction(
     () =>
-      insforge.database
+      backend.database
         .from('events')
         .delete()
         .eq('id', parsedId)

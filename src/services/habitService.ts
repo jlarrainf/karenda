@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import type { Database, Json } from '../lib/insforge/database.types.ts'
-import { insforge } from '../lib/insforge/client.ts'
+import type { Database, Json } from '../lib/backend/database.types.ts'
+import { backend } from '../lib/backend/client.ts'
 import type {
   Habit,
   HabitLog,
@@ -16,9 +16,9 @@ import { getNextScheduledDate } from '../features/habits/utils/habitRecurrence.t
 import { requireCurrentUserId } from './authService.ts'
 import {
   AppError,
-  runInsForge,
-  runInsForgeAction,
-  runInsForgeOptional,
+  runBackend,
+  runBackendAction,
+  runBackendOptional,
 } from './errors.ts'
 import { entityIdSchema, parseInput } from './validation.ts'
 import {
@@ -278,9 +278,9 @@ function toHabitVersionPayload(
 }
 
 async function getHabitOrNull(id: string, ownerId: string): Promise<Habit | null> {
-  const data = await runInsForgeOptional<HabitRow>(
+  const data = await runBackendOptional<HabitRow>(
     () =>
-      insforge.database
+      backend.database
         .from('habits')
         .select(HABIT_COLUMNS)
         .eq('id', id)
@@ -305,7 +305,7 @@ async function getHabitOrThrow(id: string): Promise<Habit> {
 
 export async function listHabits(includeArchived = false): Promise<Habit[]> {
   const ownerId = await requireCurrentUserId()
-  let query = insforge.database
+  let query = backend.database
     .from('habits')
     .select(HABIT_COLUMNS)
     .eq('owner_id', ownerId)
@@ -314,7 +314,7 @@ export async function listHabits(includeArchived = false): Promise<Habit[]> {
     query = query.in('lifecycle_status', ['active', 'paused'])
   }
 
-  const data = await runInsForge<HabitRow[]>(
+  const data = await runBackend<HabitRow[]>(
     () =>
       query
         .order('name', { ascending: true })
@@ -335,7 +335,7 @@ export async function listHabitScheduleVersions(
   habitId?: string,
 ): Promise<HabitScheduleVersion[]> {
   const ownerId = await requireCurrentUserId()
-  let query = insforge.database
+  let query = backend.database
     .from('habit_schedule_versions')
     .select(HABIT_VERSION_COLUMNS)
     .eq('owner_id', ownerId)
@@ -344,7 +344,7 @@ export async function listHabitScheduleVersions(
     query = query.eq('habit_id', habitId)
   }
 
-  const data = await runInsForge<HabitVersionRow[]>(
+  const data = await runBackend<HabitVersionRow[]>(
     () => query.order('effective_from', { ascending: true }).limit(2000),
     'No se pudieron cargar las reglas de hábitos.',
   )
@@ -359,9 +359,9 @@ export async function listHabitLogs(
   const ownerId = await requireCurrentUserId()
   const parsedHabitId = parseInput(entityIdSchema, habitId)
   const parsedRange = parseInput(habitRangeSchema, range)
-  const data = await runInsForge<HabitLogRow[]>(
+  const data = await runBackend<HabitLogRow[]>(
     () =>
-      insforge.database
+      backend.database
         .from('habit_logs')
         .select(HABIT_LOG_COLUMNS)
         .eq('owner_id', ownerId)
@@ -380,9 +380,9 @@ export async function listHabitLogs(
 export async function createHabit(input: HabitInput): Promise<Habit> {
   const ownerId = await requireCurrentUserId()
   const parsed = parseInput(habitInputSchema, input)
-  const data = await runInsForge<HabitRow>(
+  const data = await runBackend<HabitRow>(
     () =>
-      insforge.database
+      backend.database
         .from('habits')
         .insert([toHabitPayload(ownerId, parsed)])
         .select(HABIT_COLUMNS)
@@ -400,9 +400,9 @@ export async function createHabit(input: HabitInput): Promise<Habit> {
     schedule: parsed.schedule,
   })
 
-  await runInsForgeAction(
+  await runBackendAction(
     () =>
-      insforge.database
+      backend.database
         .from('habit_schedule_versions')
         .insert([toHabitVersionPayload(ownerId, versionInput)]),
     'No se pudo guardar la regla inicial del hábito.',
@@ -443,9 +443,9 @@ export async function updateHabit(id: string, input: HabitPatch): Promise<Habit>
     ...habitToInput(existing),
     ...parsedPatch,
   })
-  const data = await runInsForge<HabitRow>(
+  const data = await runBackend<HabitRow>(
     () =>
-      insforge.database
+      backend.database
         .from('habits')
         .update(toHabitPayload(ownerId, parsed))
         .eq('id', existing.id)
@@ -499,9 +499,9 @@ export async function updateHabitScheduleVersion(
     .sort((left, right) => left.effectiveFrom.localeCompare(right.effectiveFrom))[0]
 
   if (previous) {
-    await runInsForgeAction(
+    await runBackendAction(
       () =>
-        insforge.database
+        backend.database
           .from('habit_schedule_versions')
           .update({ effective_to: shiftDateKey(parsed.effectiveFrom, -1) })
           .eq('id', previous.id)
@@ -510,9 +510,9 @@ export async function updateHabitScheduleVersion(
     )
   }
 
-  const data = await runInsForge<HabitVersionRow>(
+  const data = await runBackend<HabitVersionRow>(
     () =>
-      insforge.database
+      backend.database
         .from('habit_schedule_versions')
         .insert([
           {
@@ -538,9 +538,9 @@ export async function saveHabitLog(input: HabitLogInput): Promise<HabitLog> {
     )
   }
   await getHabitOrThrow(parsed.habitId)
-  const existing = await runInsForgeOptional<HabitLogRow>(
+  const existing = await runBackendOptional<HabitLogRow>(
     () =>
-      insforge.database
+      backend.database
         .from('habit_logs')
         .select(HABIT_LOG_COLUMNS)
         .eq('owner_id', ownerId)
@@ -562,9 +562,9 @@ export async function saveHabitLog(input: HabitLogInput): Promise<HabitLog> {
   }
 
   const data = existing
-    ? await runInsForge<HabitLogRow>(
+    ? await runBackend<HabitLogRow>(
         () =>
-          insforge.database
+          backend.database
             .from('habit_logs')
             .update(payload)
             .eq('id', existing.id)
@@ -573,9 +573,9 @@ export async function saveHabitLog(input: HabitLogInput): Promise<HabitLog> {
             .single(),
         'No se pudo actualizar el registro del hábito.',
       )
-    : await runInsForge<HabitLogRow>(
+    : await runBackend<HabitLogRow>(
         () =>
-          insforge.database
+          backend.database
             .from('habit_logs')
             .insert([payload])
             .select(HABIT_LOG_COLUMNS)
@@ -588,9 +588,9 @@ export async function saveHabitLog(input: HabitLogInput): Promise<HabitLog> {
 
 export async function deleteHabitLog(id: string): Promise<void> {
   const ownerId = await requireCurrentUserId()
-  await runInsForgeAction(
+  await runBackendAction(
     () =>
-      insforge.database
+      backend.database
         .from('habit_logs')
         .delete()
         .eq('id', id)
@@ -601,14 +601,14 @@ export async function deleteHabitLog(id: string): Promise<void> {
 
 export async function listHabitNotes(habitId?: string): Promise<HabitNote[]> {
   const ownerId = await requireCurrentUserId()
-  let query = insforge.database
+  let query = backend.database
     .from('habit_notes')
     .select(HABIT_NOTE_COLUMNS)
     .eq('owner_id', ownerId)
 
   if (habitId) query = query.eq('habit_id', habitId)
 
-  const data = await runInsForge<HabitNoteRow[]>(
+  const data = await runBackend<HabitNoteRow[]>(
     () => query.order('updated_at', { ascending: false }).limit(500),
     'No se pudieron cargar las notas de hábitos.',
   )
@@ -627,9 +627,9 @@ export async function createHabitNote(input: HabitNoteInput): Promise<HabitNote>
     owner_id: ownerId,
     title: parsed.title,
   }
-  const data = await runInsForge<HabitNoteRow>(
+  const data = await runBackend<HabitNoteRow>(
     () =>
-      insforge.database
+      backend.database
         .from('habit_notes')
         .insert([payload])
         .select(HABIT_NOTE_COLUMNS)
@@ -645,9 +645,9 @@ export async function updateHabitNote(
   input: HabitNotePatch,
 ): Promise<HabitNote> {
   const ownerId = await requireCurrentUserId()
-  const current = await runInsForgeOptional<HabitNoteRow>(
+  const current = await runBackendOptional<HabitNoteRow>(
     () =>
-      insforge.database
+      backend.database
         .from('habit_notes')
         .select(HABIT_NOTE_COLUMNS)
         .eq('id', id)
@@ -666,9 +666,9 @@ export async function updateHabitNote(
     title: current.title,
     ...parsedPatch,
   })
-  const data = await runInsForge<HabitNoteRow>(
+  const data = await runBackend<HabitNoteRow>(
     () =>
-      insforge.database
+      backend.database
         .from('habit_notes')
         .update({
           content_markdown: parsed.contentMarkdown,
@@ -688,9 +688,9 @@ export async function updateHabitNote(
 
 export async function deleteHabitNote(id: string): Promise<void> {
   const ownerId = await requireCurrentUserId()
-  await runInsForgeAction(
+  await runBackendAction(
     () =>
-      insforge.database
+      backend.database
         .from('habit_notes')
         .delete()
         .eq('id', id)
@@ -735,9 +735,9 @@ function toRecurringTaskVersionPayload(
 
 async function getRecurringTaskOrThrow(id: string): Promise<RecurringTask> {
   const ownerId = await requireCurrentUserId()
-  const data = await runInsForgeOptional<RecurringTaskRow>(
+  const data = await runBackendOptional<RecurringTaskRow>(
     () =>
-      insforge.database
+      backend.database
         .from('recurring_tasks')
         .select(RECURRING_TASK_COLUMNS)
         .eq('id', id)
@@ -754,14 +754,14 @@ export async function listRecurringTasks(
   includeArchived = false,
 ): Promise<RecurringTask[]> {
   const ownerId = await requireCurrentUserId()
-  let query = insforge.database
+  let query = backend.database
     .from('recurring_tasks')
     .select(RECURRING_TASK_COLUMNS)
     .eq('owner_id', ownerId)
 
   if (!includeArchived) query = query.in('status', ['active', 'paused'])
 
-  const data = await runInsForge<RecurringTaskRow[]>(
+  const data = await runBackend<RecurringTaskRow[]>(
     () => query.order('next_due_date', { ascending: true }).limit(500),
     'No se pudieron cargar las tareas recurrentes.',
   )
@@ -772,12 +772,12 @@ export async function listRecurringTaskOccurrences(
   recurringTaskId?: string,
 ): Promise<RecurringTaskOccurrence[]> {
   const ownerId = await requireCurrentUserId()
-  let query = insforge.database
+  let query = backend.database
     .from('recurring_task_occurrences')
     .select(RECURRING_TASK_OCCURRENCE_COLUMNS)
     .eq('owner_id', ownerId)
   if (recurringTaskId) query = query.eq('recurring_task_id', recurringTaskId)
-  const data = await runInsForge<RecurringTaskOccurrenceRow[]>(
+  const data = await runBackend<RecurringTaskOccurrenceRow[]>(
     () => query.order('due_date', { ascending: false }).limit(1000),
     'No se pudo cargar el historial de tareas recurrentes.',
   )
@@ -789,9 +789,9 @@ export async function createRecurringTask(
 ): Promise<RecurringTask> {
   const ownerId = await requireCurrentUserId()
   const parsed = parseInput(recurringTaskInputSchema, input)
-  const data = await runInsForge<RecurringTaskRow>(
+  const data = await runBackend<RecurringTaskRow>(
     () =>
-      insforge.database
+      backend.database
         .from('recurring_tasks')
         .insert([toRecurringTaskPayload(ownerId, parsed)])
         .select(RECURRING_TASK_COLUMNS)
@@ -799,9 +799,9 @@ export async function createRecurringTask(
     'No se pudo crear la tarea recurrente.',
   )
   const task = mapRecurringTask(data)
-  await runInsForgeAction(
+  await runBackendAction(
     () =>
-      insforge.database.from('recurring_task_schedule_versions').insert([
+      backend.database.from('recurring_task_schedule_versions').insert([
         toRecurringTaskVersionPayload(ownerId, {
           effectiveFrom: task.startDate,
           recurringTaskId: task.id,
@@ -817,14 +817,14 @@ export async function listRecurringTaskScheduleVersions(
   recurringTaskId?: string,
 ): Promise<RecurringTaskScheduleVersion[]> {
   const ownerId = await requireCurrentUserId()
-  let query = insforge.database
+  let query = backend.database
     .from('recurring_task_schedule_versions')
     .select(RECURRING_TASK_VERSION_COLUMNS)
     .eq('owner_id', ownerId)
 
   if (recurringTaskId) query = query.eq('recurring_task_id', recurringTaskId)
 
-  const data = await runInsForge<RecurringTaskVersionRow[]>(
+  const data = await runBackend<RecurringTaskVersionRow[]>(
     () => query.order('effective_from', { ascending: true }).limit(500),
     'No se pudieron cargar las reglas de tareas recurrentes.',
   )
@@ -861,9 +861,9 @@ export async function updateRecurringTaskScheduleVersion(
     .sort((left, right) => left.effectiveFrom.localeCompare(right.effectiveFrom))[0]
 
   if (previous) {
-    await runInsForgeAction(
+    await runBackendAction(
       () =>
-        insforge.database
+        backend.database
           .from('recurring_task_schedule_versions')
           .update({ effective_to: shiftDateKey(parsed.effectiveFrom, -1) })
           .eq('id', previous.id)
@@ -872,9 +872,9 @@ export async function updateRecurringTaskScheduleVersion(
     )
   }
 
-  const data = await runInsForge<RecurringTaskVersionRow>(
+  const data = await runBackend<RecurringTaskVersionRow>(
     () =>
-      insforge.database
+      backend.database
         .from('recurring_task_schedule_versions')
         .insert([
           {
@@ -921,9 +921,9 @@ export async function updateRecurringTask(
     ...recurringTaskToInput(existing),
     ...parsedPatch,
   })
-  const data = await runInsForge<RecurringTaskRow>(
+  const data = await runBackend<RecurringTaskRow>(
     () =>
-      insforge.database
+      backend.database
         .from('recurring_tasks')
         .update(toRecurringTaskPayload(ownerId, parsed))
         .eq('id', id)
@@ -942,9 +942,9 @@ export async function completeRecurringTask(
   const ownerId = await requireCurrentUserId()
   const task = await getRecurringTaskOrThrow(id)
   const parsedDueDate = parseInput(habitLocalDateSchema, dueDate)
-  const currentOccurrence = await runInsForgeOptional<RecurringTaskOccurrenceRow>(
+  const currentOccurrence = await runBackendOptional<RecurringTaskOccurrenceRow>(
     () =>
-      insforge.database
+      backend.database
         .from('recurring_task_occurrences')
         .select(RECURRING_TASK_OCCURRENCE_COLUMNS)
         .eq('owner_id', ownerId)
@@ -991,9 +991,9 @@ export async function completeRecurringTask(
   }
 
   if (currentOccurrence) {
-    await runInsForgeAction(
+    await runBackendAction(
       () =>
-        insforge.database
+        backend.database
           .from('recurring_task_occurrences')
           .update(payload)
           .eq('id', currentOccurrence.id)
@@ -1001,15 +1001,15 @@ export async function completeRecurringTask(
       'No se pudo completar la tarea recurrente.',
     )
   } else {
-    await runInsForgeAction(
-      () => insforge.database.from('recurring_task_occurrences').insert([payload]),
+    await runBackendAction(
+      () => backend.database.from('recurring_task_occurrences').insert([payload]),
       'No se pudo registrar la tarea recurrente.',
     )
   }
 
-  const updated = await runInsForge<RecurringTaskRow>(
+  const updated = await runBackend<RecurringTaskRow>(
     () =>
-      insforge.database
+      backend.database
         .from('recurring_tasks')
         .update({
           next_due_date: nextDueDate ?? parsedDueDate,
@@ -1042,13 +1042,13 @@ export async function rescheduleRecurringTask(
     rescheduled_to: parsedRescheduledTo,
     status: 'rescheduled',
   }
-  await runInsForgeAction(
-    () => insforge.database.from('recurring_task_occurrences').insert([payload]),
+  await runBackendAction(
+    () => backend.database.from('recurring_task_occurrences').insert([payload]),
     'No se pudo registrar la reprogramación.',
   )
-  const data = await runInsForge<RecurringTaskRow>(
+  const data = await runBackend<RecurringTaskRow>(
     () =>
-      insforge.database
+      backend.database
         .from('recurring_tasks')
         .update({ next_due_date: parsedRescheduledTo })
         .eq('id', id)

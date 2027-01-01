@@ -38,7 +38,8 @@ No se rediseña la interfaz.
   región `sa-east-1`, ID `hxwcxbjmrwosqydjargj`, organización Free, estado
   `ACTIVE_HEALTHY`, sin tablas a la inspección inicial. Es staging hasta
   completar la migración, restauración y validación; no sirve tráfico real.
-- Cloudflare Pages aún no está conectado ni desplegado.
+- Cloudflare Pages publica la web en `https://karenda.pages.dev` desde el
+  31-12-2026.
 
 El historial Git contiene definiciones de tablas del dominio, hábitos,
 dispositivos, Canvas y OAuth. `migrations/` también conserva una migración MCP
@@ -140,6 +141,46 @@ Fuentes revisadas el 24-11-2026: [precios y cuotas de Supabase](https://supabase
 [backups](https://supabase.com/docs/guides/platform/backups) y
 [límites de Cloudflare Pages](https://developers.cloudflare.com/pages/platform/limits/).
 
+## Decisiones De Implementación (31-12-2026)
+
+InsForge anunció el cierre de su servicio alojado para el 31-03-2027 y ya no
+permite restaurar el proyecto pausado: solo entrega un respaldo descargable. El
+origen no puede volver a recibir escrituras, así que no hay delta final ni
+rollback hacia InsForge; el respaldo privado es la única fuente de los datos.
+La persona propietaria eligió Supabase como destino.
+
+1. **Esquema.** `supabase/migrations/` parte de una sola línea base generada
+   desde el dump de producción, en lugar de reejecutar `migrations/`. Revoca los
+   permisos amplios que Supabase concede por defecto y vuelve a otorgar
+   exactamente los de producción. `migrations/` queda como historia.
+2. **Adaptador.** La web y las funciones hablan con Supabase a través de un
+   módulo propio (`src/lib/backend/client.ts` y `functions/_shared/backend.ts`).
+   El resto del código no importa el SDK del proveedor.
+3. **Sesión web.** Supabase no ofrece la cookie de renovación que restauraba la
+   sesión al abrir otra pestaña. La sesión web se guarda en `localStorage`, de
+   modo que la pantalla de consentimiento MCP, que abre una pestaña nueva, la
+   reconozca. Android conserva el almacenamiento seguro del sistema. Cerrar
+   sesión afecta solo al dispositivo actual y no a las conexiones MCP.
+4. **Funciones.** Cada función se empaqueta en un único archivo dentro de
+   `supabase/functions/<nombre>/`, generado y no versionado. `verify_jwt` queda
+   activo en las funciones que solo usa la web y desactivado en las que reciben
+   tokens de dispositivo, OAuth de Karenda o el secreto del programador; esas
+   funciones autentican por su cuenta.
+5. **Claves.** Las funciones prefieren las claves nuevas (`SUPABASE_SECRET_KEYS`
+   y `SUPABASE_PUBLISHABLE_KEYS`) y aceptan las heredadas solo como respaldo,
+   porque Supabase las retira a comienzos de 2027.
+6. **MCP.** Cada concesión usa su propia sesión renovable; ver la sección 5 de
+   `specs/007-mcp-integration.md`.
+   El emisor OAuth es el origen web y su metadata se publica con la web en
+   `/.well-known/oauth-authorization-server`, porque Supabase responde 401 en la
+   raíz de su dominio y los clientes MCP oficiales rechazan la alternativa OIDC.
+7. **Datos no importados.** Clientes, concesiones y tokens MCP (cambia el
+   emisor), códigos de vinculación caducados y la credencial de Canvas (cifrada
+   con una clave que no se pudo recuperar). MCP y Canvas requieren reconexión.
+8. **Registro de cuentas.** El correo integrado de Supabase no sirve para
+   verificar cuentas de terceros. Mientras no exista un SMTP propio, las altas
+   nuevas quedan cerradas en el destino; las cuentas importadas no se afectan.
+
 ## Criterios De Aceptación
 
 - **CA-009-01:** El inventario documenta producción y staging por separado,
@@ -182,7 +223,6 @@ Fuentes revisadas el 24-11-2026: [precios y cuotas de Supabase](https://supabase
 ## Tareas Y Bloqueos
 
 Ver `specs/009-backend-hosting-migration-tasks.md`. El respaldo de datos reales
-permanece bloqueado hasta disponer de acceso administrativo/credencial de
-exportación de InsForge y confirmar espacio privado suficiente. No se copiarán
+se obtuvo el 31-12-2026 desde el panel de InsForge. No se copiarán
 credenciales desde un `.env.local` de otro worktree sin autorización y sin una
 transferencia de secretos segura.

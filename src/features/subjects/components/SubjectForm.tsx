@@ -1,8 +1,11 @@
-import { useForm, type FieldErrors } from 'react-hook-form'
+import { useForm, useWatch, type FieldErrors } from 'react-hook-form'
 import type { Subject } from '../../../types/domain.ts'
 import { subjectInputSchema, type SubjectInput } from '../../../services/validation.ts'
 import { Button } from '../../../components/ui/Button.tsx'
-import { ColorField, TextField } from '../../../components/ui/FormField.tsx'
+import { ColorField } from '../../../components/ui/ColorField.tsx'
+import { ColorTile } from '../../../components/ui/ColorTile.tsx'
+import { TextField } from '../../../components/ui/FormField.tsx'
+import { SheetFooter } from '../../../components/ui/Sheet.tsx'
 import type { CanvasCourseLink } from '../../../types/canvas.ts'
 
 interface SubjectFormProps {
@@ -21,12 +24,7 @@ interface SubjectFormValues {
   name: string
 }
 
-const subjectFieldOrder: (keyof SubjectFormValues)[] = [
-  'name',
-  'code',
-  'abbreviation',
-  'color',
-]
+const subjectFieldOrder: (keyof SubjectFormValues)[] = ['name', 'code', 'abbreviation']
 
 function focusFirstSubjectError(
   errors: FieldErrors<SubjectFormValues>,
@@ -48,11 +46,13 @@ export function SubjectForm({
   onUnlinkCanvasCourse,
 }: SubjectFormProps) {
   const {
+    control,
     register: registerField,
     handleSubmit,
     clearErrors,
     setError,
     setFocus,
+    setValue,
     formState: { errors },
   } = useForm<SubjectFormValues>({
     defaultValues: {
@@ -62,6 +62,11 @@ export function SubjectForm({
       name: subject?.name ?? '',
     },
     mode: 'onBlur',
+  })
+
+  const [abbreviation, color, name] = useWatch({
+    control,
+    name: ['abbreviation', 'color', 'name'],
   })
 
   const handleFormSubmit = async (values: SubjectFormValues) => {
@@ -98,17 +103,21 @@ export function SubjectForm({
         )(event)
       }
     >
-      <div>
-        <h2 className="text-xl font-bold tracking-tight text-ink">
-          {subject ? 'Editar asignatura' : 'Nueva asignatura'}
-        </h2>
-        <p className="mt-2 text-sm leading-6 text-ink-muted">
-          Define los datos que identificarán tus eventos académicos.
-        </p>
+      <div className="flex items-center gap-4 rounded-control bg-surface-subtle p-4">
+        <ColorTile className="size-14" color={color} text={abbreviation.trim()} />
+        <div className="min-w-0">
+          <p className="truncate font-medium text-ink">
+            {name.trim() || 'Nombre de la asignatura'}
+          </p>
+          <p className="text-[0.8125rem] leading-5 text-ink-muted">
+            Así la reconocerás en el calendario.
+          </p>
+        </div>
       </div>
 
       <TextField
         autoComplete="off"
+        data-initial-focus
         error={errors.name?.message}
         id="subject-name"
         label="Nombre"
@@ -116,81 +125,76 @@ export function SubjectForm({
         required
         {...registerField('name')}
       />
-      <TextField
-        autoComplete="off"
-        error={errors.code?.message}
-        id="subject-code"
-        label="Sigla"
-        maxLength={40}
-        required
-        {...registerField('code')}
-      />
-      <TextField
-        autoComplete="off"
-        error={errors.abbreviation?.message}
-        id="subject-abbreviation"
-        label="Abreviación"
-        maxLength={40}
-        required
-        {...registerField('abbreviation')}
-      />
+      <div className="grid grid-cols-2 gap-3">
+        <TextField
+          autoComplete="off"
+          error={errors.code?.message}
+          id="subject-code"
+          label="Sigla"
+          maxLength={40}
+          placeholder="MAT1610"
+          required
+          {...registerField('code')}
+        />
+        <TextField
+          autoComplete="off"
+          error={errors.abbreviation?.message}
+          id="subject-abbreviation"
+          label="Abreviación"
+          maxLength={40}
+          placeholder="CAL"
+          required
+          {...registerField('abbreviation')}
+        />
+      </div>
       <ColorField
         error={errors.color?.message}
-        hint="Este color resaltará tus eventos de esta asignatura."
         id="subject-color"
         label="Color"
-        required
-        {...registerField('color')}
+        onChange={(nextColor) =>
+          setValue('color', nextColor ?? color, { shouldDirty: true })
+        }
+        value={color}
       />
 
-      {subject ? (
-        <fieldset className="space-y-3 rounded-control border border-border p-4">
-          <legend className="px-1 text-sm font-semibold text-ink">Vínculos Canvas</legend>
-          {canvasLinks.length > 0 ? (
-            <>
-              <p className="text-sm leading-6 text-ink-muted">
-                Estos cursos usan esta asignatura para sus actividades académicas.
-                Desvincular conserva los eventos y el historial en Karenda.
-              </p>
-              <ul className="space-y-2">
-                {canvasLinks.map((link) => (
-                  <li
-                    className="flex flex-col gap-2 rounded-control bg-surface-subtle px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
-                    key={link.id}
+      {canvasLinks.length > 0 ? (
+        <fieldset className="border-t border-border pt-5">
+          <legend className="sr-only">Vínculos Canvas</legend>
+          <p className="text-sm font-medium text-ink">Vínculos Canvas</p>
+          <p className="mt-1 text-[0.8125rem] leading-5 text-ink-muted">
+            Desvincular conserva los eventos y el historial en Karenda.
+          </p>
+          <ul className="mt-2 divide-y divide-border">
+            {canvasLinks.map((link) => (
+              <li className="flex items-center justify-between gap-3 py-1.5" key={link.id}>
+                <span className="min-w-0 text-sm text-ink">
+                  <span className="block break-words">{link.canvasName}</span>
+                  {link.canvasCode ? (
+                    <span className="block text-ink-muted">{link.canvasCode}</span>
+                  ) : null}
+                </span>
+                {onUnlinkCanvasCourse ? (
+                  <Button
+                    onClick={() => onUnlinkCanvasCourse(link)}
+                    variant="danger-ghost"
                   >
-                    <span className="min-w-0 text-sm font-medium text-ink">
-                      {link.canvasName}
-                      {link.canvasCode ? <span className="font-normal text-ink-muted"> · {link.canvasCode}</span> : null}
-                    </span>
-                    {onUnlinkCanvasCourse ? (
-                      <Button
-                        className="shrink-0 text-danger hover:bg-danger-soft hover:text-danger"
-                        onClick={() => onUnlinkCanvasCourse(link)}
-                        variant="ghost"
-                      >
-                        Desvincular
-                      </Button>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <p className="text-sm leading-6 text-ink-muted">
-              Esta asignatura no tiene cursos Canvas vinculados.
-            </p>
-          )}
+                    Desvincular
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
         </fieldset>
       ) : null}
 
-      <div className="flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:justify-end">
+      <SheetFooter>
         <Button disabled={isLoading} onClick={onCancel} variant="ghost">
           Cancelar
         </Button>
         <Button isLoading={isLoading} loadingLabel="Guardando…" type="submit">
           {subject ? 'Guardar cambios' : 'Guardar asignatura'}
         </Button>
-      </div>
+      </SheetFooter>
     </form>
   )
 }

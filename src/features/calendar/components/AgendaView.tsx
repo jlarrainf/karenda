@@ -1,204 +1,159 @@
-import type {
-  CalendarDisplayItem,
-  PersonalGroup,
-  CalendarEvent,
-  Subject,
-} from '../../../types/domain.ts'
+import { Fragment } from 'react'
 import { Button } from '../../../components/ui/Button.tsx'
 import { EmptyState } from '../../../components/ui/EmptyState.tsx'
-import { getLocalDateKey } from '../../../lib/dates/dateUtils.ts'
+import {
+  capitalizeFirst,
+  formatDate,
+  getDateParts,
+  getRelativeDayLabel,
+  getTodayKey,
+} from '../../../lib/dates/dateLabels.ts'
+import type { CalendarDisplayItem, CalendarEvent } from '../../../types/domain.ts'
+import { getAgendaDays, type CalendarDayGroup } from '../utils/dayGroups.ts'
+import { DisplayItemChip, EventRow, type EventRowCatalog } from './EventRow.tsx'
 
-interface AgendaViewProps {
-  events: CalendarEvent[]
+interface AgendaViewProps extends EventRowCatalog {
   displayItems?: CalendarDisplayItem[]
+  events: CalendarEvent[]
   hasFilters: boolean
+  isSaving?: boolean
   onClearFilters: () => void
+  onCreate?: () => void
   onSelect: (event: CalendarEvent) => void
   onSelectDisplayItem?: (item: CalendarDisplayItem) => void
-  personalGroups: Pick<PersonalGroup, 'color' | 'id' | 'name'>[]
+  onToggleStatus?: (event: CalendarEvent) => void
   startDate?: string
-  subjects: Pick<Subject, 'abbreviation' | 'color' | 'id' | 'name'>[]
 }
 
-const agendaDateFormatter = new Intl.DateTimeFormat('es-CL', {
-  day: 'numeric',
-  month: 'long',
-  weekday: 'long',
-  year: 'numeric',
-})
-const agendaTimeFormatter = new Intl.DateTimeFormat('es-CL', {
-  hour: 'numeric',
-  minute: '2-digit',
-})
-const fallbackColor = '#5E6B65'
-
-function getTodayKey(): string {
-  return getLocalDateKey(new Date().toISOString())
+interface AgendaDayProps extends Omit<
+  AgendaViewProps,
+  'displayItems' | 'events' | 'hasFilters' | 'onClearFilters' | 'onCreate' | 'startDate'
+> {
+  day: CalendarDayGroup
+  todayKey: string
 }
 
-function getEventSortValue(event: CalendarEvent): number {
-  if (event.isAllDay) {
-    return Date.parse(`${getLocalDateKey(event.startAt, true)}T00:00:00`)
-  }
-
-  return Date.parse(event.startAt)
+function isHappeningNow(event: CalendarEvent): boolean {
+  if (event.isAllDay || !event.endAt) return false
+  const now = Date.now()
+  return Date.parse(event.startAt) <= now && Date.parse(event.endAt) > now
 }
 
-function formatDateHeading(dateKey: string): string {
-  const [year, month, day] = dateKey.split('-').map(Number)
-
-  if (!year || !month || !day) {
-    return dateKey
-  }
-
-  return agendaDateFormatter.format(new Date(year, month - 1, day))
-}
-
-function formatTime(value: string): string {
-  const date = new Date(value)
-
-  return Number.isNaN(date.getTime()) ? value : agendaTimeFormatter.format(date)
-}
-
-function formatEventTime(event: CalendarEvent): string {
-  if (event.isAllDay) {
-    return event.endAt
-      ? `Todo el día, hasta ${event.endAt.slice(0, 10)}`
-      : 'Todo el día'
-  }
-
-  const start = formatTime(event.startAt)
-  const end = event.endAt ? ` a ${formatTime(event.endAt)}` : ''
-
-  return `${start}${end}`
-}
-
-function getEventRelation(
-  event: CalendarEvent,
-  subjects: Pick<Subject, 'abbreviation' | 'id' | 'name'>[],
-  personalGroups: Pick<PersonalGroup, 'id' | 'name'>[],
-): string {
-  if (event.kind === 'academic') {
-    const subject = subjects.find((item) => item.id === event.subjectId)
-
-    return subject
-      ? `${subject.name} (${subject.abbreviation})`
-      : 'Asignatura no disponible'
-  }
-
-  const personalGroup = personalGroups.find((item) => item.id === event.personalGroupId)
-
-  return personalGroup?.name ?? 'Sin grupo personal'
-}
-
-function getEventColor(
-  event: CalendarEvent,
-  subjects: Pick<Subject, 'color' | 'id'>[],
-  personalGroups: Pick<PersonalGroup, 'color' | 'id'>[],
-): string {
-  if (event.kind === 'academic') {
-    return subjects.find((item) => item.id === event.subjectId)?.color ?? fallbackColor
-  }
+function AgendaDay({
+  day,
+  isSaving,
+  onSelect,
+  onSelectDisplayItem,
+  onToggleStatus,
+  personalGroups,
+  subjects,
+  todayKey,
+}: AgendaDayProps) {
+  const parts = getDateParts(day.dateKey)
+  const isToday = day.dateKey === todayKey
+  const relativeLabel = getRelativeDayLabel(day.dateKey, todayKey)
+  const headingId = `agenda-date-${day.dateKey}`
 
   return (
-    personalGroups.find((item) => item.id === event.personalGroupId)?.color ??
-    fallbackColor
-  )
-}
+    <section
+      aria-labelledby={headingId}
+      className="grid grid-cols-[3.25rem_minmax(0,1fr)] items-start gap-3 sm:grid-cols-[5.5rem_minmax(0,1fr)] sm:gap-4"
+    >
+      <h2 className="pt-1.5 text-center sm:pt-2" id={headingId}>
+        <span className="sr-only">
+          {relativeLabel ? `${capitalizeFirst(relativeLabel)}, ` : ''}
+          {formatDate(day.dateKey, { year: true })}
+        </span>
+        <span aria-hidden="true" className="flex flex-col items-center gap-1">
+          <span
+            className={
+              isToday
+                ? 'grid size-[3.25rem] place-items-center rounded-[13px] bg-brand text-[1.75rem] font-medium leading-none tracking-tight text-surface sm:size-16 sm:rounded-panel sm:text-day'
+                : 'text-[1.75rem] font-medium leading-none tracking-tight text-ink sm:text-day'
+            }
+          >
+            {parts?.day}
+          </span>
+          <span
+            className={`text-xs sm:text-[0.8125rem] ${isToday ? 'font-medium text-brand-strong' : 'font-normal text-ink-muted'}`}
+          >
+            {relativeLabel ?? (
+              <>
+                <span className="sm:hidden">{parts?.weekday.slice(0, 3)}</span>
+                <span className="hidden sm:inline">{parts?.weekday}</span>
+              </>
+            )}
+          </span>
+        </span>
+      </h2>
 
-function groupUpcomingEvents(
-  events: CalendarEvent[],
-  startDate = getTodayKey(),
-): Map<string, CalendarEvent[]> {
-  const groupedEvents = new Map<string, CalendarEvent[]>()
-
-  for (const event of events) {
-    const eventStartKey = getLocalDateKey(event.startAt, event.isAllDay)
-    const eventEndKey = event.endAt
-      ? getLocalDateKey(event.endAt, event.isAllDay)
-      : eventStartKey
-
-    if (eventEndKey < startDate) {
-      continue
-    }
-
-    const dateKey = eventStartKey < startDate ? startDate : eventStartKey
-    const currentEvents = groupedEvents.get(dateKey) ?? []
-    currentEvents.push(event)
-    groupedEvents.set(dateKey, currentEvents)
-  }
-
-  for (const currentEvents of groupedEvents.values()) {
-    currentEvents.sort(
-      (left, right) =>
-        getEventSortValue(left) - getEventSortValue(right) ||
-        left.id.localeCompare(right.id),
-    )
-  }
-
-  return new Map(
-    [...groupedEvents.entries()].sort(([left], [right]) => left.localeCompare(right)),
-  )
-}
-
-function groupDisplayItems(
-  items: CalendarDisplayItem[],
-  startDate = getTodayKey(),
-): Map<string, CalendarDisplayItem[]> {
-  const groupedItems = new Map<string, CalendarDisplayItem[]>()
-
-  for (const item of items) {
-    if (item.startDate < startDate) continue
-    const currentItems = groupedItems.get(item.startDate) ?? []
-    currentItems.push(item)
-    groupedItems.set(item.startDate, currentItems)
-  }
-
-  return new Map(
-    [...groupedItems.entries()].sort(([left], [right]) => left.localeCompare(right)),
+      <div className="min-w-0 rounded-panel border border-border bg-surface">
+        {day.events.length > 0 ? (
+          <ul className="divide-y divide-border overflow-hidden rounded-[15px]">
+            {day.events.map((event) => (
+              <EventRow
+                catalog={{ personalGroups, subjects }}
+                event={event}
+                isDisabled={isSaving}
+                isHappeningNow={isToday && isHappeningNow(event)}
+                key={event.id}
+                onSelect={onSelect}
+                onToggleStatus={onToggleStatus}
+                showsTimeColumn
+              />
+            ))}
+          </ul>
+        ) : isToday ? (
+          <p className="px-4 py-4 text-sm leading-6 text-ink-muted">
+            Hoy no tienes eventos.
+          </p>
+        ) : null}
+        {day.items.length > 0 ? (
+          <ul
+            aria-label="Hábitos y tareas"
+            className={`flex flex-wrap gap-x-1 px-2 py-1.5 ${day.events.length > 0 || isToday ? 'border-t border-border' : ''}`}
+          >
+            {day.items.map((item) => (
+              <li className="min-w-0" key={item.id}>
+                <DisplayItemChip item={item} onSelect={onSelectDisplayItem} />
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    </section>
   )
 }
 
 export function AgendaView({
-  events,
   displayItems = [],
+  events,
   hasFilters,
   onClearFilters,
-  onSelect,
-  onSelectDisplayItem,
-  personalGroups,
+  onCreate,
   startDate,
-  subjects,
+  ...dayProps
 }: AgendaViewProps) {
-  const groupedEvents = groupUpcomingEvents(events, startDate)
-  const groupedDisplayItems = groupDisplayItems(displayItems, startDate)
-  const visibleEventCount = [...groupedEvents.values()].reduce(
-    (count, dateEvents) => count + dateEvents.length,
-    0,
-  )
-  const visibleDisplayItemCount = [...groupedDisplayItems.values()].reduce(
-    (count, dateItems) => count + dateItems.length,
-    0,
-  )
-  const visibleItemCount = visibleEventCount + visibleDisplayItemCount
+  const todayKey = getTodayKey()
+  const days = getAgendaDays(events, displayItems, startDate ?? todayKey)
+  const hasEvents = days.some((day) => day.events.length > 0)
+  const hasContent = hasEvents || days.some((day) => day.items.length > 0)
 
-  if (groupedEvents.size === 0 && groupedDisplayItems.size === 0) {
+  if (!hasContent) {
     return (
-      <section aria-labelledby="agenda-title">
-        <div className="mb-5 flex items-center justify-between gap-4">
-          <div>
-            <h2 className="text-xl font-bold tracking-tight text-ink" id="agenda-title">
-              Agenda
-            </h2>
-            <p className="mt-1 text-sm text-ink-muted">Tus próximos compromisos.</p>
-          </div>
-          {hasFilters ? (
-            <Button onClick={onClearFilters} variant="secondary">
-              Limpiar filtros
-            </Button>
-          ) : null}
-        </div>
+      <div className="rounded-panel border border-border bg-surface">
         <EmptyState
+          action={
+            hasFilters ? (
+              <Button onClick={onClearFilters} variant="secondary">
+                Limpiar filtros
+              </Button>
+            ) : onCreate ? (
+              <Button icon="plus" onClick={onCreate}>
+                Crear evento
+              </Button>
+            ) : null
+          }
           description={
             hasFilters
               ? 'Prueba con otra búsqueda o cambia los filtros activos.'
@@ -206,127 +161,36 @@ export function AgendaView({
           }
           title={hasFilters ? 'No hay coincidencias' : 'No tienes eventos próximos'}
         />
-      </section>
+      </div>
     )
   }
 
   return (
-    <section aria-labelledby="agenda-title">
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold tracking-tight text-ink" id="agenda-title">
-            Agenda
-          </h2>
-          <p className="mt-1 text-sm text-ink-muted">
-            {visibleItemCount}{' '}
-            {visibleItemCount === 1 ? 'evento visible' : 'eventos visibles'} desde{' '}
-            {formatDateHeading(startDate ?? getTodayKey())}.
-          </p>
-        </div>
-        {hasFilters ? (
-          <Button onClick={onClearFilters} variant="secondary">
-            Limpiar filtros
-          </Button>
-        ) : null}
-      </div>
+    <div className="space-y-5 pb-4 sm:space-y-6">
+      {days.map((day, index) => {
+        const parts = getDateParts(day.dateKey)
+        const previousParts = getDateParts(days[index - 1]?.dateKey ?? day.dateKey)
+        const startsMonth =
+          parts &&
+          previousParts &&
+          (parts.monthIndex !== previousParts.monthIndex ||
+            parts.year !== previousParts.year)
 
-      <div className="space-y-6">
-        {[...groupedEvents.entries()].map(([dateKey, dateEvents]) => (
-          <section aria-labelledby={`agenda-date-${dateKey}`} key={dateKey}>
-            <h3
-              className="mb-3 border-b border-border pb-2 text-sm font-bold capitalize text-ink"
-              id={`agenda-date-${dateKey}`}
-            >
-              {formatDateHeading(dateKey)}
-            </h3>
-            <div className="overflow-hidden rounded-panel border border-border bg-surface">
-              <ul className="divide-y divide-border">
-                {dateEvents.map((event) => {
-                  const eventColor = getEventColor(event, subjects, personalGroups)
-                  const statusLabel =
-                    event.status === 'completed' ? 'Completado' : 'Pendiente'
-
-                  return (
-                    <li key={event.id}>
-                      <button
-                        aria-label={`Abrir ${event.title}`}
-                        className="flex min-h-16 w-full touch-manipulation items-start gap-3 px-4 py-4 text-left transition-colors duration-state focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft hover:bg-surface-subtle focus-visible:bg-surface-subtle sm:px-5"
-                        onClick={() => onSelect(event)}
-                        type="button"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="mt-1.5 size-3 shrink-0 rounded-full ring-4 ring-surface-strong"
-                          style={{ backgroundColor: eventColor }}
-                        />
-                        <span className="min-w-0 flex-1">
-                          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <span className="break-words font-semibold text-ink">
-                              {event.title}
-                            </span>
-                            <span
-                              className={
-                                event.status === 'completed'
-                                  ? 'rounded-full bg-success-soft px-2 py-0.5 text-xs font-semibold text-success'
-                                  : 'rounded-full bg-warning-soft px-2 py-0.5 text-xs font-semibold text-warning'
-                              }
-                            >
-                              {statusLabel}
-                            </span>
-                          </span>
-                          <span className="mt-1 block text-sm text-ink-muted">
-                            {formatEventTime(event)} ·{' '}
-                            {getEventRelation(event, subjects, personalGroups)}
-                          </span>
-                        </span>
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-            </div>
-          </section>
-        ))}
-        {[...groupedDisplayItems.entries()].map(([dateKey, dateItems]) => (
-          <section aria-labelledby={`agenda-display-date-${dateKey}`} key={`display-${dateKey}`}>
-            <h3
-              className="mb-3 border-b border-border pb-2 text-sm font-bold capitalize text-ink"
-              id={`agenda-display-date-${dateKey}`}
-            >
-              {formatDateHeading(dateKey)}
-            </h3>
-            <div className="overflow-hidden rounded-panel border border-brand/20 bg-brand-soft/20">
-              <ul className="divide-y divide-brand/20">
-                {dateItems.map((item) => (
-                  <li key={item.id}>
-                    <button
-                      aria-label={`Abrir ${item.title}`}
-                      className="flex min-h-16 w-full touch-manipulation items-start gap-3 px-4 py-4 text-left transition-colors duration-state focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft hover:bg-surface focus-visible:bg-surface sm:px-5"
-                      onClick={() => onSelectDisplayItem?.(item)}
-                      type="button"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="mt-1.5 size-3 shrink-0 rounded-full ring-4 ring-surface-strong"
-                        style={{ backgroundColor: item.color }}
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span className="break-words font-semibold text-ink">{item.title}</span>
-                          <span className="rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-brand">{item.statusLabel}</span>
-                        </span>
-                        <span className="mt-1 block text-sm text-ink-muted">
-                          Todo el día · {item.source === 'habit_occurrence' ? 'Hábito' : 'Tarea recurrente'} · Solo lectura
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </section>
-        ))}
-      </div>
-    </section>
+        return (
+          <Fragment key={day.dateKey}>
+            {startsMonth ? (
+              <p
+                aria-hidden="true"
+                className="pt-3 text-lg font-semibold text-ink sm:pl-[6.5rem]"
+              >
+                {capitalizeFirst(parts.month)}{' '}
+                <span className="font-normal text-ink-muted">{parts.year}</span>
+              </p>
+            ) : null}
+            <AgendaDay {...dayProps} day={day} todayKey={todayKey} />
+          </Fragment>
+        )
+      })}
+    </div>
   )
 }

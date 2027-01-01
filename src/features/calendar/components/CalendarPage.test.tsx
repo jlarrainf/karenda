@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DatesSetArg } from '@fullcalendar/core'
@@ -18,6 +18,7 @@ const canvasServiceMock = vi.hoisted(() => ({
 vi.mock('../../../services/canvasService.ts', () => canvasServiceMock)
 
 type FullCalendarMockProps = {
+  dateClick?: (info: { allDay: boolean; date: Date; view: { type: string } }) => void
   datesSet?: (info: DatesSetArg) => void
 }
 
@@ -172,6 +173,22 @@ describe('CalendarPage', () => {
     }
   })
 
+  it('opens the form with the date and time chosen in the grid', () => {
+    render(<CalendarPage events={[]} />)
+
+    act(() =>
+      fullCalendarMock.props?.dateClick?.({
+        allDay: false,
+        date: new Date(2026, 8, 10, 15, 30),
+        view: { type: 'timeGridWeek' },
+      }),
+    )
+
+    expect(screen.getByRole('heading', { name: 'Nuevo evento' })).toBeVisible()
+    expect(screen.getByLabelText(/^Fecha de inicio/)).toHaveValue('2026-09-10')
+    expect(screen.getByLabelText(/^Hora de inicio/)).toHaveValue('15:30')
+  })
+
   it('shares search and filters with the Agenda view', async () => {
     const user = userEvent.setup()
 
@@ -191,7 +208,7 @@ describe('CalendarPage', () => {
       />,
     )
 
-    expect(screen.getByText('2 eventos visibles')).toBeVisible()
+    expect(screen.queryByText('2 eventos visibles')).not.toBeInTheDocument()
 
     await user.type(screen.getByLabelText('Buscar eventos'), 'algebra')
     expect(screen.getByText('1 evento visible')).toBeVisible()
@@ -227,6 +244,7 @@ describe('CalendarPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Filtros' }))
     await user.click(screen.getByLabelText('Personales'))
+    await user.click(screen.getByRole('button', { name: 'Ver 1 evento' }))
     await user.click(screen.getByRole('button', { name: 'Agenda' }))
 
     expect(screen.getByText('1 evento visible')).toBeVisible()
@@ -235,7 +253,9 @@ describe('CalendarPage', () => {
 
     await user.click(screen.getAllByRole('button', { name: 'Limpiar filtros' })[0]!)
 
-    expect(screen.getByText('2 eventos visibles')).toBeVisible()
+    expect(screen.queryByText('1 evento visible')).not.toBeInTheDocument()
+    expect(screen.getByText('Control de Álgebra')).toBeVisible()
+    expect(screen.getByText('Cita médica')).toBeVisible()
   })
 
   it('creates one confirmed group and associates repeated proposals with it', async () => {

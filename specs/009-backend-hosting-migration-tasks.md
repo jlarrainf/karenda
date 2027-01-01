@@ -24,22 +24,21 @@ de la implementación de clientes que modifique los mismos archivos.
 
 ## Fase 1: Respaldo Privado De Producción
 
-- [ ] **MIG-T05:** Obtener vía segura la credencial administrativa de InsForge
+- [x] **MIG-T05:** Obtener vía segura la credencial administrativa de InsForge
   con permiso de exportar base de datos y Auth. No solicitar ni copiarla al
   repositorio o al chat.
-- [ ] **MIG-T06:** Exportar fuera de InsForge el esquema completo y datos de
+- [x] **MIG-T06:** Exportar fuera de InsForge el esquema completo y datos de
   todas las tablas, secuencias, funciones, triggers, grants, RLS, usuarios,
   identidades y metadatos transferibles; verificar que el dump puede leerse y
   restaurarse. Registrar recuentos por tabla y hashes del artefacto.
-- [ ] **MIG-T07:** Determinar qué credenciales, grants, contraseñas, roles,
+- [x] **MIG-T07:** Determinar qué credenciales, grants, contraseñas, roles,
   UUID e identidades se pueden transferir. Crear un mapeo privado si Auth no
   conserva IDs. No incluir sesiones ni contraseñas en claro.
-- [ ] **MIG-T08:** Inventariar buckets/objetos reales. Si hay datos, exportar
+- [x] **MIG-T08:** Inventariar buckets/objetos reales. Si hay datos, exportar
   objetos y metadatos en archivos separados y comprobar tamaños, cantidad,
   claves y propietarios.
-- [ ] **MIG-T09:** Registrar acceso, ACL, espacio libre y verificación del
-  respaldo en la carpeta privada elegida por el usuario. El respaldo completo
-  sigue bloqueado hasta completar MIG-T05.
+- [x] **MIG-T09:** Registrar acceso, ACL, espacio libre y verificación del
+  respaldo en la carpeta privada elegida por el usuario.
 
 ## Fase 2: Backend Supabase
 
@@ -114,3 +113,54 @@ de la implementación de clientes que modifique los mismos archivos.
   `%LOCALAPPDATA%\Karenda\private-backups` con ACL de usuario actual y SYSTEM;
   no contiene aún el dump. BitLocker requiere privilegios de administrador para
   comprobar el cifrado; por ahora la protección confirmada es la ACL local.
+- 2026-12-31, origen: InsForge responde 503, no admite restaurar el proyecto y
+  anuncia su cierre para el 31-03-2027. Solo quedaba descargar el respaldo.
+- 2026-12-31, respaldo (MIG-T05 a T09): dump completo descargado por la persona
+  propietaria desde el panel, guardado fuera del repositorio con ACL de usuario
+  actual y SYSTEM y con SHA-256 registrado. `gzip -t` correcto y final de dump
+  completo. Contiene 3 cuentas, 78 eventos, 7 notas, 4 asignaturas, 1 grupo,
+  1 hábito y 8 tokens de dispositivo. InsForge no reportó archivos de Storage.
+- 2026-12-31, ensayo local en PostgreSQL 17 con esquema `auth` simulado y los
+  permisos por defecto de Supabase: 17/17. Cubre línea base, migración de
+  sesiones MCP, importación, recuentos, 45 claves foráneas, RLS en todas las
+  tablas, anon sin acceso, aislamiento entre cuentas y `owner_id` inmutable.
+  No sustituye la prueba sobre el proyecto Supabase real (MIG-T11 y T15).
+- 2026-12-31, código (MIG-T10, T12, T13, T14 y T17 parciales): la app y las 12
+  funciones usan Supabase a través de sus adaptadores. Vitest 233/233, Deno
+  34/34, `tsc`, `deno check`, ESLint y compilación correctos; E2E público 4/4 y
+  2 omitidas por requerir una cuenta. Sin desplegar: login real, funciones, MCP,
+  Canvas e IA siguen sin verificar en Supabase.
+- 2026-12-31, carga en Supabase (MIG-T11): las 2 migraciones aplicadas al
+  proyecto `hxwcxbjmrwosqydjargj` (30 tablas, 49 políticas, ninguna tabla sin
+  RLS) e importación en una transacción. 611 filas en 19 tablas, todas iguales
+  al recuento esperado, y sin huérfanos en ninguna clave foránea. Con dos
+  cuentas reales y anon, en una transacción revertida: lecturas, ediciones,
+  borrados e inserciones cruzadas denegadas y `owner_id` inmutable.
+- 2026-12-31, funciones: 12 desplegadas y 6 secretos configurados, sin
+  `OPENROUTER_API_KEY`. Desde fuera, todas rechazan peticiones sin sesión y CORS
+  solo admite `https://karenda.pages.dev`. En MCP: 401 con metadata del recurso,
+  descubrimiento por `<issuer>/.well-known/...`, registro 201, redirección al
+  consentimiento y código falso rechazado. El límite de peticiones usa la IP
+  real del cliente. Los datos de esa prueba se borraron.
+- 2026-12-31, web: la compilación de producción contra Supabase muestra el error
+  correcto ante una clave falsa. Login con cuenta real sin probar.
+- 2026-12-31, publicación autorizada por la persona propietaria: web en
+  `https://karenda.pages.dev` (Cloudflare Pages, proyecto `karenda`) y registro
+  de cuentas nuevas cerrado en Supabase (`disable_signup: true`). Desde un
+  navegador, `/`, `/calendar` y `/mcp/consent` responden 200 y llevan al acceso,
+  y una clave falsa muestra el error correcto. Cabeceras de seguridad activas.
+- 2026-12-31, corrección del descubrimiento MCP: el SDK oficial 1.32.3 rechazaba
+  la metadata OIDC de la función. Tras mover el emisor al origen web, el mismo
+  SDK descubre, registra un cliente y llega al consentimiento. Funciones 36/36.
+  Los datos de esa prueba se borraron.
+- 2026-12-31, login real: la persona propietaria entró en la web publicada con
+  su contraseña anterior; Supabase registra el acceso y una sesión activa.
+- 2026-12-31, conexión de Claude: el conector autorizado por la persona
+  propietaria leyó el perfil y los eventos, creó un evento de prueba y lo
+  eliminó.
+- 2026-12-31, rediseño de la web publicado en `https://karenda.pages.dev`: 275
+  pruebas unitarias, tipos, lint y build correctos; 30 pruebas de navegador en
+  escritorio y móvil, con datos simulados, correctas en local y contra el sitio
+  publicado. Las 2 que requieren una cuenta se omitieron.
+- 2026-12-31, pendiente: reconexión y programador de Canvas, clave de OpenRouter, URLs de
+  Android y KOReader, y copias de seguridad externas periódicas.

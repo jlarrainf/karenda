@@ -1,7 +1,10 @@
-import type { ChangeEvent } from 'react'
+import type { ChangeEvent, ReactNode } from 'react'
 import type { PersonalGroup, Subject } from '../../../types/domain.ts'
 import { Button } from '../../../components/ui/Button.tsx'
-import { TextField } from '../../../components/ui/FormField.tsx'
+import { ColorDot } from '../../../components/ui/ColorTile.tsx'
+import { ChoiceChip, TextField } from '../../../components/ui/FormField.tsx'
+import { Sheet, SheetFooter } from '../../../components/ui/Sheet.tsx'
+import { NEUTRAL_ITEM_COLOR } from '../../../lib/color/color.ts'
 import type { CalendarFilterArrayKey, CalendarFilters } from '../utils/eventFilters.ts'
 
 interface CalendarFiltersPanelProps {
@@ -9,28 +12,25 @@ interface CalendarFiltersPanelProps {
   onClear: () => void
   onClose: () => void
   onDateChange: (field: 'endDate' | 'startDate', value: string) => void
+  /** Provided on phones, where the search lives inside this sheet. */
+  onSearchChange?: (value: string) => void
   onToggle: (key: CalendarFilterArrayKey, value: string) => void
-  personalGroups: Pick<PersonalGroup, 'id' | 'name'>[]
-  subjects: Pick<Subject, 'abbreviation' | 'code' | 'id' | 'name'>[]
+  personalGroups: Pick<PersonalGroup, 'color' | 'id' | 'name'>[]
+  resultCount: number
+  subjects: Pick<Subject, 'color' | 'id' | 'name'>[]
 }
 
-interface CheckboxOptionProps {
-  checked: boolean
-  label: string
-  onChange: () => void
+interface FilterGroupProps {
+  children: ReactNode
+  legend: string
 }
 
-function CheckboxOption({ checked, label, onChange }: CheckboxOptionProps) {
+function FilterGroup({ children, legend }: FilterGroupProps) {
   return (
-    <label className="flex min-h-11 items-center gap-3 rounded-control px-2 py-1.5 text-sm text-ink hover:bg-surface-strong">
-      <input
-        checked={checked}
-        className="size-4 accent-brand focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft"
-        onChange={onChange}
-        type="checkbox"
-      />
-      <span>{label}</span>
-    </label>
+    <fieldset>
+      <legend className="mb-2.5 text-sm font-medium text-ink">{legend}</legend>
+      <div className="flex flex-wrap gap-2">{children}</div>
+    </fieldset>
   )
 }
 
@@ -47,8 +47,10 @@ export function CalendarFiltersPanel({
   onClear,
   onClose,
   onDateChange,
+  onSearchChange,
   onToggle,
   personalGroups,
+  resultCount,
   subjects,
 }: CalendarFiltersPanelProps) {
   const dateRangeError = getDateRangeError(filters)
@@ -58,114 +60,122 @@ export function CalendarFiltersPanel({
     }
 
   return (
-    <section
-      aria-labelledby="calendar-filters-title"
-      className="space-y-5 rounded-panel border border-border bg-surface-subtle p-4 sm:p-5"
-      id="calendar-filters"
-    >
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h2 className="text-base font-bold text-ink" id="calendar-filters-title">
-            Filtros de eventos
-          </h2>
-          <p className="mt-1 text-sm text-ink-muted">
-            Combina varias opciones para acotar los resultados.
-          </p>
-        </div>
-        <Button onClick={onClose} variant="ghost">
-          Cerrar filtros
-        </Button>
-      </div>
+    <Sheet dismissOnBackdrop onClose={onClose} title="Filtros de eventos">
+      <div className="space-y-6 pt-1">
+        {onSearchChange ? (
+          <TextField
+            autoComplete="off"
+            id="calendar-search"
+            label="Buscar eventos"
+            onChange={(event) => onSearchChange(event.target.value)}
+            placeholder="Título, lugar o asignatura"
+            type="search"
+            value={filters.search}
+          />
+        ) : null}
 
-      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
-        <fieldset className="space-y-1">
-          <legend className="text-sm font-semibold text-ink">Tipo</legend>
-          <CheckboxOption
+        <FilterGroup legend="Tipo">
+          <ChoiceChip
             checked={filters.kinds.includes('academic')}
-            label="Académicos"
             onChange={() => onToggle('kinds', 'academic')}
-          />
-          <CheckboxOption
+          >
+            Académicos
+          </ChoiceChip>
+          <ChoiceChip
             checked={filters.kinds.includes('personal')}
-            label="Personales"
             onChange={() => onToggle('kinds', 'personal')}
-          />
-        </fieldset>
+          >
+            Personales
+          </ChoiceChip>
+        </FilterGroup>
 
-        <fieldset className="space-y-1">
-          <legend className="text-sm font-semibold text-ink">Estado</legend>
-          <CheckboxOption
+        <FilterGroup legend="Estado">
+          <ChoiceChip
             checked={filters.statuses.includes('pending')}
-            label="Pendientes"
             onChange={() => onToggle('statuses', 'pending')}
-          />
-          <CheckboxOption
+          >
+            Pendientes
+          </ChoiceChip>
+          <ChoiceChip
             checked={filters.statuses.includes('completed')}
-            label="Completados"
             onChange={() => onToggle('statuses', 'completed')}
-          />
-        </fieldset>
+          >
+            Completados
+          </ChoiceChip>
+        </FilterGroup>
 
-        <fieldset className="space-y-1">
-          <legend className="text-sm font-semibold text-ink">Asignaturas</legend>
-          {subjects.length > 0 ? (
-            subjects.map((subject) => (
-              <CheckboxOption
+        {subjects.length > 0 ? (
+          <FilterGroup legend="Asignaturas">
+            {subjects.map((subject) => (
+              <ChoiceChip
                 checked={filters.subjectIds.includes(subject.id)}
                 key={subject.id}
-                label={`${subject.name} (${subject.abbreviation})`}
                 onChange={() => onToggle('subjectIds', subject.id)}
-              />
-            ))
-          ) : (
-            <p className="px-2 py-1.5 text-sm text-ink-muted">No hay asignaturas.</p>
-          )}
-        </fieldset>
+              >
+                <ColorDot color={subject.color} />
+                {subject.name}
+              </ChoiceChip>
+            ))}
+          </FilterGroup>
+        ) : null}
 
-        <fieldset className="space-y-1">
-          <legend className="text-sm font-semibold text-ink">Grupos personales</legend>
-          {personalGroups.length > 0 ? (
-            personalGroups.map((group) => (
-              <CheckboxOption
+        {personalGroups.length > 0 ? (
+          <FilterGroup legend="Grupos personales">
+            {personalGroups.map((group) => (
+              <ChoiceChip
                 checked={filters.personalGroupIds.includes(group.id)}
                 key={group.id}
-                label={group.name}
                 onChange={() => onToggle('personalGroupIds', group.id)}
-              />
-            ))
-          ) : (
-            <p className="px-2 py-1.5 text-sm text-ink-muted">
-              No hay grupos personales.
+              >
+                <ColorDot color={group.color ?? NEUTRAL_ITEM_COLOR} />
+                {group.name}
+              </ChoiceChip>
+            ))}
+          </FilterGroup>
+        ) : null}
+
+        <fieldset>
+          <legend className="sr-only">Rango de fechas</legend>
+          <div className="grid grid-cols-2 gap-3">
+            <TextField
+              aria-describedby={dateRangeError ? 'calendar-filter-dates-error' : undefined}
+              aria-invalid={dateRangeError ? true : undefined}
+              id="calendar-filter-start-date"
+              label="Desde"
+              onChange={handleDateChange('startDate')}
+              type="date"
+              value={filters.startDate}
+            />
+            <TextField
+              aria-describedby={dateRangeError ? 'calendar-filter-dates-error' : undefined}
+              aria-invalid={dateRangeError ? true : undefined}
+              id="calendar-filter-end-date"
+              label="Hasta"
+              onChange={handleDateChange('endDate')}
+              type="date"
+              value={filters.endDate}
+            />
+          </div>
+          {dateRangeError ? (
+            <p
+              className="mt-1.5 text-[0.8125rem] leading-5 text-danger"
+              id="calendar-filter-dates-error"
+              role="alert"
+            >
+              {dateRangeError}
             </p>
-          )}
+          ) : null}
         </fieldset>
       </div>
 
-      <fieldset className="grid gap-5 border-t border-border pt-5 sm:grid-cols-2">
-        <legend className="sr-only">Rango de fechas</legend>
-        <TextField
-          error={dateRangeError}
-          id="calendar-filter-start-date"
-          label="Desde"
-          onChange={handleDateChange('startDate')}
-          type="date"
-          value={filters.startDate}
-        />
-        <TextField
-          error={dateRangeError}
-          id="calendar-filter-end-date"
-          label="Hasta"
-          onChange={handleDateChange('endDate')}
-          type="date"
-          value={filters.endDate}
-        />
-      </fieldset>
-
-      <div className="flex justify-end border-t border-border pt-5">
-        <Button onClick={onClear} variant="secondary">
+      <SheetFooter>
+        <Button onClick={onClear} variant="ghost">
           Limpiar filtros
         </Button>
-      </div>
-    </section>
+        <Button onClick={onClose}>
+          {resultCount === 1 ? 'Ver 1 evento' : `Ver ${resultCount} eventos`}
+        </Button>
+      </SheetFooter>
+    </Sheet>
   )
 }

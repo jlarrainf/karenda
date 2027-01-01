@@ -1,17 +1,15 @@
-import { createClient } from 'npm:@insforge/sdk'
+import {
+  allowedOrigins,
+  backendUrl,
+  CLIENT_HEADERS,
+  createClient,
+} from './_shared/backend.ts'
 
-const BASE_URL = Deno.env.get('INSFORGE_BASE_URL') ?? ''
+const BASE_URL = backendUrl()
 const PILOT_OWNER_IDS = new Set(
   (Deno.env.get('CANVAS_PILOT_OWNER_IDS') ?? '').split(',').map((value) => value.trim()).filter(Boolean),
 )
-const ALLOWED_ORIGINS = new Set([
-  'https://5zz5dxgt.insforge.site',
-  'https://karenda.insforge.site',
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
-  // Capacitor serves the bundled Android assets from this fixed origin.
-  'https://localhost',
-])
+const ALLOWED_ORIGINS = allowedOrigins()
 const DECISIONS = new Set(['link_existing', 'create_subject', 'create_event', 'apply_update', 'ignore'])
 
 class RequestError extends Error {
@@ -23,7 +21,7 @@ class RequestError extends Error {
 function cors(request: Request): HeadersInit {
   const origin = request.headers.get('Origin')
   const headers: Record<string, string> = {
-    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Allow-Headers': CLIENT_HEADERS,
     'Access-Control-Allow-Methods': 'POST, OPTIONS', Vary: 'Origin',
   }
   if (origin && ALLOWED_ORIGINS.has(origin)) headers['Access-Control-Allow-Origin'] = origin
@@ -55,7 +53,7 @@ async function handle(request: Request): Promise<Response> {
   if (request.method !== 'POST') throw new RequestError(405, 'METHOD_NOT_ALLOWED', 'El método solicitado no está disponible.')
   const token = request.headers.get('Authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim()
   if (!token || !BASE_URL) throw new RequestError(401, 'UNAUTHORIZED', 'La sesión web no es válida.')
-  const client = createClient({ baseUrl: BASE_URL, accessToken: token })
+  const client = createClient({ accessToken: token })
   const current = await client.auth.getCurrentUser()
   const ownerId = current.data?.user?.id
   if (current.error || !ownerId) throw new RequestError(401, 'UNAUTHORIZED', 'La sesión web no es válida.')

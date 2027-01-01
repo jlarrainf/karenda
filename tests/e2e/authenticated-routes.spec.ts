@@ -17,21 +17,7 @@ test('authenticated user can navigate the four calendar views and notes', async 
   await page.getByRole('button', { name: 'Iniciar sesión' }).click()
   await expect(page).toHaveURL(/\/calendar$/)
 
-  const toolbar = page.locator('.calendar-panel .fc-header-toolbar')
-  const toolbarTitle = page.locator('.calendar-panel .fc-toolbar-title')
-  await expect(toolbarTitle).toBeVisible()
-
-  const toolbarBox = await toolbar.boundingBox()
-  const titleBox = await toolbarTitle.boundingBox()
-
-  if (!toolbarBox || !titleBox) {
-    throw new Error('No se pudo medir el toolbar del calendario.')
-  }
-
-  expect(titleBox.x + titleBox.width / 2).toBeCloseTo(
-    toolbarBox.x + toolbarBox.width / 2,
-    0,
-  )
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 
   for (const view of ['Agenda', 'Mes', 'Semana', 'Día']) {
     await page.getByRole('button', { name: view, exact: true }).click()
@@ -42,11 +28,11 @@ test('authenticated user can navigate the four calendar views and notes', async 
   }
 
   await page.goto('/notes')
-  await expect(page.getByRole('heading', { name: 'Notas Markdown' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Notas' })).toBeVisible()
 
   await page.goto('/habits')
-  await expect(page.getByRole('heading', { name: 'Hábitos' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Hábitos' })).toBeVisible()
   await expect(
-    page.getByRole('button', { name: 'Tareas recurrentes', exact: true }),
+    page.getByRole('button', { name: /^Tareas( recurrentes)?$/ }),
   ).toBeVisible()
 })

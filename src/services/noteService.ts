@@ -1,12 +1,12 @@
-import { insforge } from '../lib/insforge/client.ts'
-import type { Database } from '../lib/insforge/database.types.ts'
+import { backend } from '../lib/backend/client.ts'
+import type { Database } from '../lib/backend/database.types.ts'
 import type { Note } from '../types/domain.ts'
 import { requireCurrentUserId } from './authService.ts'
 import {
   AppError,
-  runInsForge,
-  runInsForgeAction,
-  runInsForgeOptional,
+  runBackend,
+  runBackendAction,
+  runBackendOptional,
 } from './errors.ts'
 import {
   entityIdSchema,
@@ -45,9 +45,9 @@ export async function listNotes(
   const ownerId = await requireCurrentUserId()
   const parsedTargetType = parseInput(noteTargetTypeSchema, targetType)
   const parsedTargetId = parseInput(entityIdSchema, targetId)
-  const data = await runInsForge<NoteRow[]>(
+  const data = await runBackend<NoteRow[]>(
     () =>
-      insforge.database
+      backend.database
         .from('notes')
         .select(NOTE_COLUMNS)
         .eq('owner_id', ownerId)
@@ -64,9 +64,9 @@ export async function listNotes(
 
 export async function listAllSubjectNotes(): Promise<Note[]> {
   const ownerId = await requireCurrentUserId()
-  const data = await runInsForge<NoteRow[]>(
+  const data = await runBackend<NoteRow[]>(
     () =>
-      insforge.database
+      backend.database
         .from('notes')
         .select(NOTE_COLUMNS)
         .eq('owner_id', ownerId)
@@ -83,9 +83,9 @@ export async function listAllSubjectNotes(): Promise<Note[]> {
 export async function getNote(id: string): Promise<Note | null> {
   const ownerId = await requireCurrentUserId()
   const parsedId = parseInput(entityIdSchema, id)
-  const data = await runInsForgeOptional<NoteRow>(
+  const data = await runBackendOptional<NoteRow>(
     () =>
-      insforge.database
+      backend.database
         .from('notes')
         .select(NOTE_COLUMNS)
         .eq('id', parsedId)
@@ -100,9 +100,9 @@ export async function getNote(id: string): Promise<Note | null> {
 export async function createNote(input: NoteInput): Promise<Note> {
   const ownerId = await requireCurrentUserId()
   const parsed = parseInput(noteInputSchema, input)
-  const data = await runInsForge<NoteRow>(
+  const data = await runBackend<NoteRow>(
     () =>
-      insforge.database
+      backend.database
         .from('notes')
         .insert([
           {
@@ -125,9 +125,9 @@ export async function updateNote(id: string, input: NotePatch): Promise<Note> {
   const ownerId = await requireCurrentUserId()
   const parsedId = parseInput(entityIdSchema, id)
   const parsed = parseInput(notePatchSchema, input)
-  const data = await runInsForge<NoteRow>(
+  const data = await runBackend<NoteRow>(
     () =>
-      insforge.database
+      backend.database
         .from('notes')
         .update({
           ...(parsed.targetType !== undefined
@@ -158,9 +158,9 @@ export async function deleteNote(id: string): Promise<void> {
     throw new AppError('not_found', 'No se encontró la nota.')
   }
 
-  await runInsForgeAction(
+  await runBackendAction(
     () =>
-      insforge.database
+      backend.database
         .from('notes')
         .delete()
         .eq('id', parsedId)

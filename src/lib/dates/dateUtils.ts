@@ -77,6 +77,17 @@ export function shiftDateKey(value: string, days: number): string {
   return formatDateKey(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate())
 }
 
+/** Monday of the week that contains the date. */
+export function getWeekStart(dateKey: string): string {
+  const weekday = new Date(`${dateKey}T00:00:00Z`).getUTCDay()
+  return shiftDateKey(dateKey, -((weekday + 6) % 7))
+}
+
+export function getWeekDates(dateKey: string): string[] {
+  const weekStart = getWeekStart(dateKey)
+  return Array.from({ length: 7 }, (_, index) => shiftDateKey(weekStart, index))
+}
+
 export function localDateStartToIso(value: string): string {
   const parsed = parseDateKey(value)
 

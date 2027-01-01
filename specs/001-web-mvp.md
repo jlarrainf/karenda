@@ -85,14 +85,15 @@ la interfaz se expresan en español.
 
 ### Cuenta
 
-La autenticación y la sesión pertenecen a InsForge Auth. La aplicación no crea
-un sistema de cuentas alternativo. Cuando la configuración de InsForge exige
+La autenticación y la sesión pertenecen al proveedor del backend (Supabase Auth
+desde la spec 009; InsForge Auth antes). La aplicación no crea
+un sistema de cuentas alternativo. Cuando la configuración del proveedor exige
 verificación, la interfaz solicitará el código enviado al correo antes de abrir
 la sesión. Cada registro de dominio debe quedar asociado al identificador de la
 cuenta propietaria. Para reconstruir el cliente después de una recarga, el
-navegador puede conservar temporalmente los tokens de la sesión en
-`sessionStorage`; no se guardan datos de dominio ni se reemplaza InsForge como
-fuente de verdad. Si la sesión deja de ser válida, ese material se elimina y se
+navegador conserva los tokens de la sesión en `localStorage`, de modo que otra
+pestaña reconozca la sesión; no se guardan datos de dominio ni se reemplaza el
+backend como fuente de verdad. Si la sesión deja de ser válida, ese material se elimina y se
 aplica RF-02.
 
 ### Asignatura
@@ -220,6 +221,10 @@ notas no se asocian directamente a eventos en este MVP.
 - **RF-11.1 [EARS: evento]:** Cuando el usuario abra la creación manual de un
   evento, el sistema deberá ofrecer un único formulario con un selector para
   elegir entre evento académico y personal antes de guardar.
+- **RF-11.2 [EARS: evento]:** Cuando el usuario elija un día u horario libre en
+  Mes, Semana o Día, el sistema deberá abrir el mismo formulario con esa fecha
+  propuesta y, si la vista indica una hora o un rango, también con ellos; no
+  deberá guardar nada hasta que el usuario confirme.
 - **RF-12 [EARS: evento]:** Cuando el usuario indique que un evento tiene
   duración o abarca varios días, el sistema deberá solicitar una fecha de
   término válida y deberá representarlo en todas las fechas correspondientes.
@@ -237,6 +242,9 @@ notas no se asocian directamente a eventos en este MVP.
   diferencia visual y textual entre `Pendiente` y `Completado`. Una actualización
   limitada al estado deberá conservar la fecha, hora, rango y condición de todo
   el día existentes, sin volver a aplicar valores por defecto de creación.
+- **RF-16.1 [EARS: evento]:** Mientras la vista Agenda esté activa, el sistema
+  deberá permitir cambiar el estado de un evento desde su fila sin abrir el
+  detalle, con un control cuyo nombre indique la acción y el evento.
 - **RF-17 [EARS: evento]:** Cuando el usuario abra o cambie la fecha de la
   pantalla de calendario, el sistema deberá ofrecer navegación anterior,
   siguiente y `Hoy`, además de cambiar entre las vistas Agenda, Mes, Semana y
@@ -248,6 +256,11 @@ notas no se asocian directamente a eventos en este MVP.
   deberá mostrar los eventos desde la fecha actual en adelante, ordenados
   cronológicamente y agrupados por fecha, incluyendo título, horario o rango,
   color y estado.
+- **RF-18.1 [EARS: estado]:** Mientras la vista Agenda esté activa, el sistema
+  deberá mostrar siempre el día de hoy, aunque no tenga eventos, y deberá
+  agrupar bajo la misma fecha los eventos y las proyecciones de hábitos y tareas
+  recurrentes, con los eventos primero. Las proyecciones se limitarán a los
+  primeros catorce días.
 - **RF-19 [EARS: estado]:** Mientras la vista Mes esté activa, el sistema
   deberá mostrar los eventos del mes seleccionado, incluyendo los eventos que
   atraviesen más de un día y aplicando el color de su asignatura o grupo cuando
@@ -267,6 +280,10 @@ notas no se asocian directamente a eventos en este MVP.
   deberá permitir filtrar por tipo de evento, asignatura, grupo personal,
   estado y rango de fechas; deberá combinar las categorías activas con lógica
   AND y varias opciones de una misma categoría con lógica OR.
+- **RF-23.1 [EARS: estado]:** Mientras haya un filtro activo de tipo,
+  asignatura, grupo o estado, el sistema deberá ocultar las proyecciones de
+  hábitos y tareas, porque no pertenecen a esas categorías; la búsqueda de texto
+  deberá considerar también su título.
 - **RF-24 [EARS: evento]:** Cuando el usuario quite la búsqueda o los filtros,
   el sistema deberá restaurar todos los eventos correspondientes al rango de
   la vista actual.
@@ -404,6 +421,9 @@ los criterios siguientes:
   durante una vista protegida, la aplicación vuelve a `/login` conservando el
   destino solicitado. Ante una comprobación fallida, la persona puede limpiar
   la sesión local e iniciar sesión nuevamente desde la misma pantalla.
+- **CA-01.1:** Mientras el registro de cuentas esté cerrado en el despliegue, el
+  inicio de sesión no ofrece crear una cuenta y `/register` lo explica y
+  conduce a `/login`.
 - **CA-02:** Una cuenta puede crear, editar y consultar asignaturas con nombre,
   sigla, abreviación y color; los cambios se reflejan en el calendario y en los
   filtros.
@@ -414,6 +434,8 @@ los criterios siguientes:
   validación y confirmación.
 - **CA-04.1:** La cabecera muestra una única acción `Nuevo evento` y el tipo de
   evento se puede cambiar dentro del formulario sin perder los datos escritos.
+- **CA-04.2:** Elegir un día en Mes, o una hora en Semana y Día, abre el
+  formulario con esa fecha y hora; cancelar no crea ningún evento.
 - **CA-05:** Los eventos puntuales, de duración, de varios días y de todo el
   día se guardan y se muestran en sus fechas correctas; los rangos inválidos
   son rechazados antes de persistirse.
@@ -425,6 +447,9 @@ los criterios siguientes:
 - **CA-08:** La vista Agenda muestra los eventos próximos ordenados por fecha y
   los agrupa de forma legible; las vistas de calendario muestran los colores y
   estados sin ocultar eventos de varios días.
+- **CA-08.1:** Agenda comienza por hoy, reúne en cada fecha los eventos y los
+  hábitos de ese día, y permite completar un evento desde su fila conservando su
+  fecha y hora.
 - **CA-09:** La búsqueda encuentra eventos por los campos definidos sin
   distinguir mayúsculas ni acentos, y los filtros por asignatura, grupo, tipo,
   estado y fechas se pueden combinar y limpiar.

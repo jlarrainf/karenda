@@ -1,15 +1,15 @@
-import { createAdminClient } from 'npm:@insforge/sdk'
+import {
+  allowedOrigins,
+  backendSecretKey,
+  backendUrl,
+  CLIENT_HEADERS,
+  createAdminClient,
+} from './_shared/backend.ts'
 
-const BASE_URL = Deno.env.get('INSFORGE_BASE_URL') ?? ''
-const ADMIN_API_KEY = Deno.env.get('API_KEY') ?? ''
+const BASE_URL = backendUrl()
+const ADMIN_API_KEY = backendSecretKey()
 const MAX_OBSERVATIONS = 2000
-const ALLOWED_ORIGINS = new Set([
-  'https://5zz5dxgt.insforge.site',
-  'https://karenda.insforge.site',
-  'https://localhost',
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
-])
+const ALLOWED_ORIGINS = allowedOrigins()
 
 const METRIC_UNITS = new Map([
   ['reading_pages', 'pages'],
@@ -52,7 +52,7 @@ class RequestError extends Error {
 function getCorsHeaders(request: Request): HeadersInit {
   const origin = request.headers.get('Origin')
   const headers: Record<string, string> = {
-    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Allow-Headers': CLIENT_HEADERS,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     Vary: 'Origin',
   }
@@ -105,7 +105,7 @@ function getAdminClient() {
       'BACKEND_UNAVAILABLE',
       'La sincronización no está disponible.',
     )
-  return createAdminClient({ baseUrl: BASE_URL, apiKey: ADMIN_API_KEY })
+  return createAdminClient()
 }
 
 async function authenticate(request: Request) {

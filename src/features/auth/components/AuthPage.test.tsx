@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthPage } from './AuthPage.tsx'
 
 const mocks = vi.hoisted(() => ({
@@ -32,6 +32,37 @@ describe('AuthPage', () => {
     mocks.isLoading = false
   })
 
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('does not offer accounts while registration is closed', () => {
+    vi.stubEnv('VITE_SIGNUP_ENABLED', 'false')
+    const { unmount } = renderAuthPage('login')
+
+    expect(screen.queryByRole('link', { name: 'Crea una cuenta' })).not.toBeInTheDocument()
+    unmount()
+
+    renderAuthPage('register')
+
+    expect(screen.getByRole('heading', { name: 'El registro está cerrado' })).toBeVisible()
+    expect(screen.queryByLabelText('Correo electrónico')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Ir a iniciar sesión' })).toHaveAttribute(
+      'href',
+      '/login',
+    )
+  })
+
+  it('offers registration when the deployment opens it', () => {
+    vi.stubEnv('VITE_SIGNUP_ENABLED', 'true')
+    renderAuthPage('login')
+
+    expect(screen.getByRole('link', { name: 'Crea una cuenta' })).toHaveAttribute(
+      'href',
+      '/register',
+    )
+  })
+
   it('shows Spanish login validation without calling the session store', async () => {
     const user = userEvent.setup()
     renderAuthPage('login')
@@ -45,8 +76,9 @@ describe('AuthPage', () => {
     expect(mocks.signIn).not.toHaveBeenCalled()
   })
 
-  it('rejects mismatched registration passwords before calling InsForge', async () => {
+  it('rejects mismatched registration passwords before calling the backend', async () => {
     const user = userEvent.setup()
+    vi.stubEnv('VITE_SIGNUP_ENABLED', 'true')
     renderAuthPage('register')
 
     await user.type(screen.getByLabelText('Correo electrónico'), 'student@example.com')
