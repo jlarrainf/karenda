@@ -214,10 +214,10 @@ describe('PhoneCalendarSyncPanel', () => {
     render(<PhoneCalendarSyncPanel />)
 
     await screen.findByRole('button', { name: 'Sincronizar ahora' })
-    const intervalCallback = intervalSpy.mock.calls.find(
-      ([, delay]) => delay === 15 * 60 * 1000,
-    )?.[0]
-    expect(intervalCallback).toEqual(expect.any(Function))
+    const getIntervalCallback = () =>
+      intervalSpy.mock.calls.find(([, delay]) => delay === 15 * 60 * 1000)?.[0]
+    await waitFor(() => expect(getIntervalCallback()).toEqual(expect.any(Function)))
+    const intervalCallback = getIntervalCallback()
 
     await act(async () => {
       if (typeof intervalCallback === 'function') intervalCallback()

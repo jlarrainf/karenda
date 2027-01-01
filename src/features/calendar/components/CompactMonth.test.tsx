@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CalendarEvent } from '../../../types/domain.ts'
 import { CompactMonth } from './CompactMonth.tsx'
 
@@ -45,6 +45,15 @@ function TestMonth({ onCreate }: { onCreate: (dateKey: string) => void }) {
 }
 
 describe('CompactMonth', () => {
+  // Day labels add the year only when it is not the current one.
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date(2026, 8, 15, 12), toFake: ['Date'] })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('lists the chosen day and creates an event on an empty one', async () => {
     const user = userEvent.setup()
     const onCreate = vi.fn()
