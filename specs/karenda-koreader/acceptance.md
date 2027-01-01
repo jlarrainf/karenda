@@ -652,3 +652,15 @@ permanecen sin este permiso hasta una concesión explícita.
 Verificación completa en staging: rama Git fix/karenda-koreader-event-status (base origin/codex/release-all-changes, 1b796b4232bc6401b2ec37a3e08a9c3f622456ef) asociada a la rama InsForge existente karenda-mcp; no se creó otra rama ni se tocó producción. Se aplicó 20260926120000_add-event-status-device-scope.sql y están activas karenda-koreader-device-tokens y karenda-koreader-event-status. Deno 2.9.6, cinco pruebas de Dispositivos, lint, typecheck y build web pasan. La web staging está READY en https://5zz5dxgt-tkp.insforge.site. OPTIONS sin credenciales respondió 204; POST sin autenticación y bearer inválido respondieron 401; token sin scope respondió 403; estado/UUID/campos inválidos respondieron 400; evento de otro dueño e inexistente respondieron 404. Un evento sintético propio completó pending → completed → pending desde el popup físico y ambos estados se confirmaron en Karenda Web. El evento ajeno permaneció pendiente. Conceder desde Dispositivos preservó el token y read:snapshot; al finalizar, ambos dispositivos de staging quedaron sin write:event_status, el equipo físico activo en modo lectura y el token auxiliar revocado. ADB confirma NUHD220386 conectado, com.inkdesk.debug y com.inkdesk.staging instalados. Producción no fue modificada.
 
 Integración del código: commit `273911f` incorporado mediante `b8e763a` a la rama `codex/release-all-changes`; la política de integración se incorporó mediante `9e56680`. En la combinación `9e56680` pasan `npm run lint`, `npm run typecheck`, `npm test` (55 archivos, 195 pruebas), `npm run build` y Deno 2.9.6 check de ambas funciones. GitHub CI de push y pull_request también pasó con HEAD `ffd33b4` en el PR borrador #15. En staging, `OPTIONS` sin credenciales responde 204, `POST` sin autenticación 401 y el preview web responde 200. El host del proyecto principal continúa 404 para esa ruta y no se desplegó ni modificó producción.
+
+### KR-CA-050: Eventos de todo el día sin término
+
+**Dado** un evento de todo el día con `end_at` nulo, **cuando** su fecha cae
+dentro de la ventana solicitada, **entonces** el snapshot lo incluye con
+`end_at: null`, también el primer día de la ventana. Los eventos anteriores a
+`from` o desde `to` en adelante no se incluyen.
+
+Verificación: `functions/_shared/koreader_snapshot_test.ts` ejecuta la función con
+un backend simulado. Publicada en Supabase el 2027-01-01 (versión 2); la consulta
+equivalente en producción pasa de 58 a 78 eventos desde agosto de 2026 sin perder
+ninguno. Falta confirmarlo en el Kindle con un token válido.

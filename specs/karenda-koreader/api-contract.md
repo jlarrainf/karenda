@@ -280,6 +280,8 @@ Reglas:
   depender de la configuración horaria del dispositivo.
 - Cuando `all_day` es `true`, `start_at` y `end_at` son fechas locales
   `YYYY-MM-DD`; `end_at` es inclusivo.
+- `end_at` puede ser `null`. Un evento de todo el día sin término dura solo el día
+  de `start_at` y se incluye cuando ese día cae dentro de la ventana.
 - `location` y `description` pueden ser `null`.
 - `late_submission_days` es un entero positivo o `null`; `late_submission_penalty_description`
   es texto opcional de hasta 1000 caracteres o `null`. Ambos valores son nulos

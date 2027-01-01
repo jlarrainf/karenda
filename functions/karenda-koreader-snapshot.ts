@@ -402,8 +402,9 @@ async function fetchEvents(
       .from('events')
       .select(EVENT_COLUMNS)
       .eq('owner_id', ownerId)
+      // A null end never matches a comparison, so all-day events also match by start.
       .or(
-        `and(start_at.gte.${timedStartAt},start_at.lt.${timedEndAt},is_all_day.eq.false),and(start_at.lt.${timedEndAt},end_at.gt.${timedStartAt},is_all_day.eq.false),and(is_all_day.eq.true,start_at.lt.${allDayEndAt},end_at.gte.${allDayStartAt})`,
+        `and(start_at.gte.${timedStartAt},start_at.lt.${timedEndAt},is_all_day.eq.false),and(start_at.lt.${timedEndAt},end_at.gt.${timedStartAt},is_all_day.eq.false),and(is_all_day.eq.true,start_at.gte.${allDayStartAt},start_at.lt.${allDayEndAt}),and(is_all_day.eq.true,start_at.lt.${allDayEndAt},end_at.gte.${allDayStartAt})`,
       )
       .order('start_at', { ascending: true })
       .order('id', { ascending: true })

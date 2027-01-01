@@ -63,6 +63,7 @@ que todavía no está disponible; `Planificado` todavía no tiene implementació
 | RF-29 | `EventForm`, `eventService`, validación y migración de plazo/condición de atraso | `EventForm.test.tsx`, `validation.test.ts`, `domainServices.test.ts` | Automatizado |
 | RF-30 | Cálculo de fecha límite y `EventDetail` | `lateSubmission.test.ts`, `EventDetail.test.tsx` | Automatizado |
 | RF-31 | Proyección snapshot y mapeo Lua de metadatos opcionales | `snapshot_mapper_spec.lua`, verificación de función Edge | Pendiente: no hay runtime Deno/Lua disponible y la migración no está aplicada |
+| KR-CA-050 | Filtro de eventos de `karenda-koreader-snapshot` para eventos de todo el día sin término | `functions/_shared/koreader_snapshot_test.ts`; función publicada en Supabase el 2027-01-01 | Automatizado; Kindle pendiente |
 
 ## Requisitos De Creación Asistida Con IA
 
