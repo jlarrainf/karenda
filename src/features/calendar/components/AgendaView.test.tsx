@@ -138,4 +138,49 @@ describe('AgendaView', () => {
     ).toBeVisible()
     expect(screen.getByText('Semana en curso')).toBeVisible()
   })
+
+  it('always shows today and marks an event from its row without opening it', async () => {
+    const user = userEvent.setup()
+    const onSelect = vi.fn()
+    const onToggleStatus = vi.fn()
+    const pending = makeEvent({
+      id: 'event-1',
+      startAt: '2099-09-02T10:00:00-03:00',
+      title: 'Control de Álgebra',
+    })
+    const completed = makeEvent({
+      id: 'event-2',
+      startAt: '2099-09-02T12:00:00-03:00',
+      status: 'completed',
+      title: 'Entrega de Física',
+    })
+
+    render(
+      <AgendaView
+        events={[pending, completed]}
+        hasFilters={false}
+        onClearFilters={vi.fn()}
+        onSelect={onSelect}
+        onToggleStatus={onToggleStatus}
+        personalGroups={[]}
+        subjects={[
+          { abbreviation: 'ALG', color: '#2F625A', id: subjectId, name: 'Álgebra' },
+        ]}
+      />,
+    )
+
+    expect(screen.getByRole('heading', { name: /^Hoy, / })).toBeVisible()
+    expect(screen.getByText('Hoy no tienes eventos.')).toBeVisible()
+
+    await user.click(
+      screen.getByRole('button', { name: 'Marcar Control de Álgebra como completado' }),
+    )
+    await user.click(
+      screen.getByRole('button', { name: 'Marcar Entrega de Física como pendiente' }),
+    )
+
+    expect(onToggleStatus).toHaveBeenNthCalledWith(1, pending)
+    expect(onToggleStatus).toHaveBeenNthCalledWith(2, completed)
+    expect(onSelect).not.toHaveBeenCalled()
+  })
 })

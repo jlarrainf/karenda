@@ -48,7 +48,7 @@ describe('RecurringTaskForm', () => {
     await user.selectOptions(screen.getByLabelText('Frecuencia'), 'monthly')
     await user.clear(screen.getByLabelText('Día del mes'))
     await user.type(screen.getByLabelText('Día del mes'), '15')
-    await user.type(screen.getByLabelText(/Duración opcional/), '30')
+    await user.type(screen.getByLabelText(/^Minutos/), '30')
     await user.click(screen.getByRole('button', { name: 'Guardar tarea' }))
 
     await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledOnce())

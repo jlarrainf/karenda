@@ -66,6 +66,29 @@ function getErrorCode(error: unknown): string {
     .toLowerCase()
 }
 
+const accountErrors: Record<string, { code: AppErrorCode; message: string } | undefined> = {
+  email_not_confirmed: {
+    code: 'forbidden',
+    message: 'Verifica tu correo electrónico antes de iniciar sesión.',
+  },
+  invalid_credentials: {
+    code: 'validation',
+    message: 'El correo o la contraseña no son correctos.',
+  },
+  over_email_send_rate_limit: {
+    code: 'rate_limited',
+    message: 'Se enviaron demasiados correos. Espera unos minutos e inténtalo nuevamente.',
+  },
+  over_request_rate_limit: {
+    code: 'rate_limited',
+    message: 'Hubo demasiados intentos. Espera unos minutos e inténtalo nuevamente.',
+  },
+  signup_disabled: {
+    code: 'forbidden',
+    message: 'El registro de cuentas nuevas está cerrado por ahora.',
+  },
+}
+
 export function validationError(message: string): AppError {
   return new AppError('validation', message)
 }
@@ -85,6 +108,11 @@ export function toAppError(
   const statusCode = getStatusCode(error)
   const errorCode = getErrorCode(error)
   const message = getMessage(error).toLowerCase()
+  const accountError = accountErrors[errorCode]
+
+  if (accountError) {
+    return new AppError(accountError.code, accountError.message, error)
+  }
 
   if (
     statusCode === 401 ||
@@ -166,17 +194,17 @@ export function toAppError(
   return new AppError('unknown', fallback, error)
 }
 
-interface InsForgeDataResult<T> {
+interface BackendDataResult<T> {
   data?: T | null
   error?: unknown | null
 }
 
-interface InsForgeActionResult {
+interface BackendActionResult {
   error?: unknown | null
 }
 
-export async function runInsForge<T>(
-  operation: () => PromiseLike<InsForgeDataResult<T>>,
+export async function runBackend<T>(
+  operation: () => PromiseLike<BackendDataResult<T>>,
   fallback: string,
 ): Promise<T> {
   try {
@@ -196,8 +224,8 @@ export async function runInsForge<T>(
   }
 }
 
-export async function runInsForgeOptional<T>(
-  operation: () => PromiseLike<InsForgeDataResult<T>>,
+export async function runBackendOptional<T>(
+  operation: () => PromiseLike<BackendDataResult<T>>,
   fallback: string,
 ): Promise<T | null> {
   try {
@@ -213,8 +241,8 @@ export async function runInsForgeOptional<T>(
   }
 }
 
-export async function runInsForgeAction(
-  operation: () => PromiseLike<InsForgeActionResult>,
+export async function runBackendAction(
+  operation: () => PromiseLike<BackendActionResult>,
   fallback: string,
 ): Promise<void> {
   try {

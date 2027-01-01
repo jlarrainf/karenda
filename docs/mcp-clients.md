@@ -1,53 +1,30 @@
 # Conectar Karenda MCP a un harness
 
-## Staging
-
-El servidor MCP de pruebas está en la rama aislada `karenda-mcp-release` de
-InsForge. Su endpoint Streamable HTTP es:
-
-~~~text
-https://5zz5dxgt-h6d.function2.insforge.app/karenda-mcp/mcp
-~~~
-
-La aplicación web de staging que presenta el consentimiento está publicada en:
-
-~~~text
-https://5zz5dxgt-h6d.insforge.site/mcp/consent
-~~~
-
-La metadata OAuth y de recurso protegido responde, el endpoint MCP sin token
-responde `401`, el origen web configurado pasa CORS y los orígenes externos se
-bloquean. El registro dinámico de clientes responde `201`. El preview web para
-consentimiento responde `200`, aunque el flujo OAuth autenticado aún no se ha
-probado: el intento E2E se detuvo porque la API administrativa de staging
-respondió `401` al crear una cuenta sintética; no se creó ninguna cuenta. La
-rama no tiene datos de dominio y no debe usarse para validar datos de producción.
-
 ## Producción
 
-La implementación integrada en `main` mediante PR #17 está desplegada en el
-proyecto principal de InsForge. El endpoint Streamable HTTP para clientes es:
+El servidor MCP está en el proyecto Supabase de Karenda. El endpoint Streamable
+HTTP para todos los clientes es:
 
 ~~~text
-https://5zz5dxgt.function2.insforge.app/karenda-mcp/mcp
+https://hxwcxbjmrwosqydjargj.supabase.co/functions/v1/karenda-mcp/mcp
 ~~~
 
-El consentimiento usa `https://karenda.insforge.site/mcp/consent`. La web de
-producción responde `200` en `/` y `/mcp/consent`; el despliegue del 1 de
-octubre de 2026 es `f54c0480-451e-4ba2-9351-f8e302b0896c`. La variable de
-compilación `VITE_KARENDA_MCP_URL` contiene la base
-`https://5zz5dxgt.function2.insforge.app/karenda-mcp`, sin el sufijo `/mcp`,
-porque la web usa esa base para consultar y decidir solicitudes OAuth.
+El consentimiento se muestra en `https://karenda.pages.dev/mcp/consent`.
 
-El smoke de producción confirma metadata OAuth y de recurso protegido `200`,
-endpoint MCP sin token `401` con challenge, CORS permitido para el origen web,
-bloqueo de origen externo y registro DCR `201`. Codex completó OAuth; después de
-que un refresh indicara sesión vencida, `codex mcp login karenda` terminó con
-éxito y una sesión nueva de Codex descubrió el catálogo de herramientas. No se
-llamaron herramientas que leen o modifican datos de la cuenta. Para cargar el
-catálogo en una conversación que ya estaba abierta, inicia una conversación
-nueva o reinicia Codex. La verificación de descubrimiento no cierra los gates
-de seguridad ni de interoperabilidad.
+El emisor OAuth es el origen web, `https://karenda.pages.dev`. Supabase no
+permite servir la ruta estándar de metadata en la raíz de su dominio, así que la
+publica Cloudflare Pages desde `public/.well-known/oauth-authorization-server`.
+Los endpoints que anuncia siguen en la Edge Function. Una prueba de
+`npm run test:functions` falla si el archivo no coincide con la función o con
+`supabase/config.toml`.
+
+El entorno anterior de InsForge está cerrado: toda conexión hecha con él debe
+agregarse y autorizarse de nuevo.
+
+## Claude (web, escritorio y móvil)
+
+Agrega un conector personalizado con el endpoint de producción e inicia sesión
+en Karenda cuando se abra la pantalla de permisos.
 
 ## Codex CLI y Codex IDE
 
@@ -55,20 +32,18 @@ Codex CLI y el IDE comparten configuración. Añade el endpoint del entorno que
 corresponda:
 
 ~~~powershell
-codex mcp add karenda --url https://<APP_KEY>.function2.insforge.app/karenda-mcp/mcp
+codex mcp add karenda --url https://hxwcxbjmrwosqydjargj.supabase.co/functions/v1/karenda-mcp/mcp
 codex mcp list
 codex mcp login karenda
 ~~~
 
 El comando de login abre el navegador para OAuth y consentimiento. Revisa los
-permisos antes de autorizar. El checkout principal de Karenda y la configuración
-global de Codex apuntan a producción. No uses staging para consultar o modificar
-datos reales de Karenda.
+permisos antes de autorizar.
 
 ## Claude Code
 
 ~~~powershell
-claude mcp add --transport http karenda https://<APP_KEY>.function2.insforge.app/karenda-mcp/mcp
+claude mcp add --transport http karenda https://hxwcxbjmrwosqydjargj.supabase.co/functions/v1/karenda-mcp/mcp
 claude mcp list
 ~~~
 
@@ -77,7 +52,7 @@ Después, ejecuta `/mcp` y completa el login OAuth en el navegador.
 ## OpenCode
 
 ~~~powershell
-opencode mcp add karenda --url https://<APP_KEY>.function2.insforge.app/karenda-mcp/mcp
+opencode mcp add karenda --url https://hxwcxbjmrwosqydjargj.supabase.co/functions/v1/karenda-mcp/mcp
 opencode mcp list
 opencode mcp auth karenda
 ~~~
@@ -89,18 +64,14 @@ La autenticación remota usa OAuth y abre el navegador para consentir en Karenda
 Configura estos valores en los secretos/variables de la Edge Function de cada
 entorno, nunca en el harness ni en el bundle del navegador:
 
-- `MCP_INSFORGE_ACCESS_TOKEN_ENCRYPTION_KEY`: secreto aleatorio de 32 bytes,
-  estable mientras existan concesiones OAuth cifradas. Si se rota, hay que
+- `MCP_SESSION_ENCRYPTION_KEY`: secreto aleatorio de 32 bytes en base64url sin
+  relleno, estable mientras existan concesiones OAuth. Si se rota, hay que
   volver a autorizar las conexiones existentes.
-- `KARENDA_WEB_ORIGIN`: origen exacto de la aplicación web que muestra el
-  consentimiento, por ejemplo `https://karenda.example`.
-- `MCP_CONSENT_URL`: URL absoluta de la ruta protegida de consentimiento, por
-  ejemplo `https://karenda.example/mcp/consent`.
+- `KARENDA_WEB_ORIGIN`: origen exacto de la aplicación web. Es el emisor OAuth y
+  el origen de la pantalla de consentimiento; cambiarlo obliga a actualizar la
+  metadata publicada y a reautorizar los clientes.
 
-`INSFORGE_BASE_URL` y `API_KEY` son secretos reservados que proporciona el
-entorno InsForge. La rama de staging tiene su propia clave de cifrado y sus
-valores de origen/consentimiento; el dominio debe coincidir con el preview web
-publicado en esa rama.
+Supabase proporciona `SUPABASE_URL` y las claves del proyecto a cada función.
 
 ## Permisos y desconexión
 
@@ -118,14 +89,20 @@ quedó en curso sin consultar antes su estado.
 
 ## Construir y desplegar la Edge Function
 
-InsForge necesita un único archivo de entrada. El empaquetador incluye el
-código local y conserva las dependencias npm con sus versiones fijadas; el
-artefacto temporal queda en `functions/.deploy/` y no se guarda en Git.
+El empaquetador escribe un archivo por función en `supabase/functions/`, que no
+se guarda en Git.
 
 ~~~powershell
-npm run build:mcp:function
-npx -y deno@2.9.6 cache --config functions/deno.json functions/.deploy/karenda-mcp.js
-npx -y @insforge/cli functions deploy karenda-mcp --file functions/.deploy/karenda-mcp.js --name "Karenda MCP" --description "Servidor remoto para consultar y gestionar datos de Karenda mediante OAuth"
+npm run build:functions
+npx supabase functions deploy karenda-mcp --use-api
+~~~
+
+La web se publica con la carpeta `dist` ya compilada. Ejecuta el comando desde
+una carpeta fuera del repositorio: dentro, Cloudflare interpreta `functions/`
+como código de Pages y la publicación falla.
+
+~~~powershell
+npx wrangler pages deploy <ruta al repositorio>/dist --project-name karenda --branch main
 ~~~
 
 ## Documentación oficial de clientes

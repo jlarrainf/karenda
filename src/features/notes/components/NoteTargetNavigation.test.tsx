@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { NoteTargetNavigation } from './NoteTargetNavigation.tsx'
 
 describe('NoteTargetNavigation', () => {
-  it('groups destinations and reports the selected target', async () => {
+  it('offers every destination and reports the selected target', async () => {
     const user = userEvent.setup()
     const onSelect = vi.fn()
 
@@ -12,21 +12,12 @@ describe('NoteTargetNavigation', () => {
       <NoteTargetNavigation
         onSelect={onSelect}
         personalGroups={[{ color: null, id: 'group-1', name: 'Salud' }]}
-        subjects={[
-          {
-            abbreviation: 'ALG',
-            code: 'MAT-101',
-            color: '#2F625A',
-            id: 'subject-1',
-            name: 'Álgebra',
-          },
-        ]}
-        target={{ targetId: 'subject-1', targetType: 'subject' }}
+        section={{ targetId: 'subject-1', targetType: 'subject' }}
+        subjects={[{ color: '#2F625A', id: 'subject-1', name: 'Álgebra' }]}
       />,
     )
 
-    expect(screen.getByRole('heading', { name: 'Asignaturas' })).toBeVisible()
-    expect(screen.getByRole('heading', { name: 'Grupos personales' })).toBeVisible()
+    expect(screen.getByRole('group', { name: 'Destinos de notas' })).toBeVisible()
     expect(screen.getByRole('button', { name: /Todos los ramos/ })).toBeVisible()
     expect(screen.getByRole('button', { name: /Álgebra/ })).toHaveAttribute(
       'aria-pressed',
@@ -43,5 +34,9 @@ describe('NoteTargetNavigation', () => {
       targetId: 'group-1',
       targetType: 'personal_group',
     })
+
+    await user.click(screen.getByRole('button', { name: 'Hábitos' }))
+
+    expect(onSelect).toHaveBeenCalledWith({ targetType: 'habits' })
   })
 })

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { UserSchema } from '@insforge/sdk'
+import type { AccountUser } from '../types/account.ts'
 import {
   getCurrentUser,
   onAuthStateChange,
@@ -11,7 +11,7 @@ import {
   type SignUpResult,
 } from '../services/authService.ts'
 import { AppError, SESSION_EXPIRED_EVENT, toAppError } from '../services/errors.ts'
-import { clearPersistedAuthSession } from '../lib/insforge/client.ts'
+import { clearPersistedAuthSession } from '../lib/backend/client.ts'
 import type {
   EmailVerificationInput,
   RegisterInput,
@@ -24,7 +24,7 @@ import { useNoteStore } from './noteStore.ts'
 import { useRecurringTaskStore } from './recurringTaskStore.ts'
 
 interface SessionState {
-  user: UserSchema | null
+  user: AccountUser | null
   isInitialized: boolean
   isLoading: boolean
   error: string | null
@@ -197,7 +197,7 @@ export const useSessionStore = create<SessionState>((set, get) => {
       try {
         const result = await registerAccount(input)
 
-        if (result.user && result.accessToken && !result.requiresEmailVerification) {
+        if (result.user && !result.requiresEmailVerification) {
           resetDomainStores()
           set({ user: result.user, isInitialized: true, error: null })
         } else {
@@ -269,7 +269,7 @@ export const useSessionStore = create<SessionState>((set, get) => {
     },
 
     startLogin: () => {
-      clearPersistedAuthSession()
+      void clearPersistedAuthSession()
       resetDomainStores()
       set({ user: null, isInitialized: true, isLoading: false, error: null })
     },

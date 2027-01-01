@@ -1,0 +1,54 @@
+project_id = "hxwcxbjmrwosqydjargj"
+
+# Functions are bundled by `npm run build:functions` before every deployment.
+# The platform verifies the session only where every caller is a signed-in
+# person. The others authenticate device tokens, Karenda OAuth tokens or the
+# scheduler secret by themselves.
+
+[auth]
+site_url = "https://karenda.pages.dev"
+# Registration stays closed until the project has its own email service (spec 009).
+enable_signup = false
+
+[functions.karenda-ai-event-drafts]
+entrypoint = "./functions/karenda-ai-event-drafts/index.js"
+
+[functions.karenda-ai-habit-drafts]
+entrypoint = "./functions/karenda-ai-habit-drafts/index.js"
+
+[functions.karenda-canvas-connection]
+entrypoint = "./functions/karenda-canvas-connection/index.js"
+
+[functions.karenda-canvas-review]
+entrypoint = "./functions/karenda-canvas-review/index.js"
+
+[functions.karenda-koreader-habit-links]
+entrypoint = "./functions/karenda-koreader-habit-links/index.js"
+
+[functions.karenda-canvas-scheduled-sync]
+entrypoint = "./functions/karenda-canvas-scheduled-sync/index.js"
+verify_jwt = false
+
+[functions.karenda-canvas-sync]
+entrypoint = "./functions/karenda-canvas-sync/index.js"
+verify_jwt = false
+
+[functions.karenda-koreader-device-tokens]
+entrypoint = "./functions/karenda-koreader-device-tokens/index.js"
+verify_jwt = false
+
+[functions.karenda-koreader-event-status]
+entrypoint = "./functions/karenda-koreader-event-status/index.js"
+verify_jwt = false
+
+[functions.karenda-koreader-habit-sync]
+entrypoint = "./functions/karenda-koreader-habit-sync/index.js"
+verify_jwt = false
+
+[functions.karenda-koreader-snapshot]
+entrypoint = "./functions/karenda-koreader-snapshot/index.js"
+verify_jwt = false
+
+[functions.karenda-mcp]
+entrypoint = "./functions/karenda-mcp/index.js"
+verify_jwt = false

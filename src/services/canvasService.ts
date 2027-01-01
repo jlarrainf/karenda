@@ -1,4 +1,4 @@
-import { insforge } from '../lib/insforge/client.ts'
+import { backend } from '../lib/backend/client.ts'
 import type { CalendarEvent } from '../types/domain.ts'
 import type {
   CanvasConnection,
@@ -10,7 +10,7 @@ import type {
   CanvasSyncRun,
 } from '../types/canvas.ts'
 import { requireCurrentUserId } from './authService.ts'
-import { runInsForge, runInsForgeAction } from './errors.ts'
+import { runBackend, runBackendAction } from './errors.ts'
 import { entityIdSchema, parseInput } from './validation.ts'
 
 const CONNECTION_FUNCTION = 'karenda-canvas-connection'
@@ -76,8 +76,8 @@ function mapReview(row: Row): CanvasReviewItem {
 
 export async function getCanvasConnection(): Promise<CanvasConnection | null> {
   await requireCurrentUserId()
-  const result = await runInsForge<{ connection: Row | null }>(
-    () => insforge.functions.invoke(CONNECTION_FUNCTION, { method: 'GET' }),
+  const result = await runBackend<{ connection: Row | null }>(
+    () => backend.functions.invoke(CONNECTION_FUNCTION, { method: 'GET' }),
     'No se pudo cargar la conexión con Canvas.',
   )
   return mapConnection(result.connection)
@@ -85,9 +85,9 @@ export async function getCanvasConnection(): Promise<CanvasConnection | null> {
 
 export async function connectCanvas(token: string, tokenExpiresAt: string): Promise<CanvasConnection> {
   await requireCurrentUserId()
-  const result = await runInsForge<{ connection: Row }>(
+  const result = await runBackend<{ connection: Row }>(
     () =>
-      insforge.functions.invoke(CONNECTION_FUNCTION, {
+      backend.functions.invoke(CONNECTION_FUNCTION, {
         method: 'POST',
         body: { action: 'connect', token, tokenExpiresAt },
       }),
@@ -98,9 +98,9 @@ export async function connectCanvas(token: string, tokenExpiresAt: string): Prom
 
 export async function disconnectCanvas(): Promise<CanvasConnection | null> {
   await requireCurrentUserId()
-  const result = await runInsForge<{ connection: Row | null }>(
+  const result = await runBackend<{ connection: Row | null }>(
     () =>
-      insforge.functions.invoke(CONNECTION_FUNCTION, {
+      backend.functions.invoke(CONNECTION_FUNCTION, {
         method: 'POST',
         body: { action: 'disconnect' },
       }),
@@ -115,8 +115,8 @@ export async function synchronizeCanvas(): Promise<{
   counts: CanvasSyncCounts
 }> {
   await requireCurrentUserId()
-  return runInsForge(
-    () => insforge.functions.invoke(SYNC_FUNCTION, { method: 'POST', body: {} }),
+  return runBackend(
+    () => backend.functions.invoke(SYNC_FUNCTION, { method: 'POST', body: {} }),
     'No se pudo sincronizar Canvas.',
   )
 }
@@ -127,9 +127,9 @@ export async function updateCanvasLookbackDays(lookbackDays: number): Promise<Ca
     throw new Error('La ventana histórica debe estar entre 7 y 365 días.')
   }
   await requireCurrentUserId()
-  const result = await runInsForge<{ connection: Row }>(
+  const result = await runBackend<{ connection: Row }>(
     () =>
-      insforge.functions.invoke(CONNECTION_FUNCTION, {
+      backend.functions.invoke(CONNECTION_FUNCTION, {
         method: 'POST',
         body: { action: 'set_lookback', lookbackDays: normalized },
       }),
@@ -140,9 +140,9 @@ export async function updateCanvasLookbackDays(lookbackDays: number): Promise<Ca
 
 export async function listCanvasCourseLinks(): Promise<CanvasCourseLink[]> {
   const ownerId = await requireCurrentUserId()
-  const rows = await runInsForge<Row[]>(
+  const rows = await runBackend<Row[]>(
     () =>
-      insforge.database
+      backend.database
         .from('canvas_course_links')
         .select('id, canvas_course_id, subject_id, canvas_name, canvas_code, canvas_term_name')
         .eq('owner_id', ownerId)
@@ -164,9 +164,9 @@ export async function listCanvasCourseLinks(): Promise<CanvasCourseLink[]> {
 export async function unlinkCanvasCourse(courseLinkId: string): Promise<void> {
   const parsedCourseLinkId = parseInput(entityIdSchema, courseLinkId)
 
-  await runInsForgeAction(
+  await runBackendAction(
     () =>
-      insforge.database.rpc('unlink_canvas_course_link', {
+      backend.database.rpc('unlink_canvas_course_link', {
         p_course_link_id: parsedCourseLinkId,
       }),
     'No se pudo desvincular el curso de Canvas.',
@@ -175,9 +175,9 @@ export async function unlinkCanvasCourse(courseLinkId: string): Promise<void> {
 
 export async function listCanvasReviews(): Promise<CanvasReviewItem[]> {
   const ownerId = await requireCurrentUserId()
-  const rows = await runInsForge<Row[]>(
+  const rows = await runBackend<Row[]>(
     () =>
-      insforge.database
+      backend.database
         .from('canvas_review_items')
         .select('id, course_link_id, canvas_course_id, canvas_item_type, canvas_item_id, review_kind, title, source_url, source_excerpt, academic_activity_type, proposed_data, candidate_event_ids, created_at')
         .eq('owner_id', ownerId)
@@ -191,9 +191,9 @@ export async function listCanvasReviews(): Promise<CanvasReviewItem[]> {
 
 export async function listCanvasSyncRuns(): Promise<CanvasSyncRun[]> {
   const ownerId = await requireCurrentUserId()
-  const rows = await runInsForge<Row[]>(
+  const rows = await runBackend<Row[]>(
     () =>
-      insforge.database
+      backend.database
         .from('canvas_sync_runs')
         .select('id, trigger_type, status, counts, error_message, started_at, finished_at')
         .eq('owner_id', ownerId)
@@ -224,9 +224,9 @@ export async function listCanvasSyncRuns(): Promise<CanvasSyncRun[]> {
 export async function listCandidateEvents(ids: string[]): Promise<CalendarEvent[]> {
   if (ids.length === 0) return []
   const ownerId = await requireCurrentUserId()
-  const rows = await runInsForge<Row[]>(
+  const rows = await runBackend<Row[]>(
     () =>
-      insforge.database
+      backend.database
         .from('events')
         .select('id, owner_id, kind, title, subject_id, personal_group_id, start_at, end_at, is_all_day, status, location, description, late_submission_days, late_submission_penalty_description, academic_activity_type, created_at, updated_at')
         .eq('owner_id', ownerId)
@@ -256,9 +256,9 @@ export async function applyCanvasReview(
   overrides: Record<string, unknown> = {},
 ): Promise<void> {
   await requireCurrentUserId()
-  await runInsForge(
+  await runBackend(
     () =>
-      insforge.functions.invoke(REVIEW_FUNCTION, {
+      backend.functions.invoke(REVIEW_FUNCTION, {
         method: 'POST',
         body: { reviewItemId, decision, eventId, overrides },
       }),
@@ -268,9 +268,9 @@ export async function applyCanvasReview(
 
 export async function getCanvasEventSource(eventId: string): Promise<CanvasEventSource | null> {
   const ownerId = await requireCurrentUserId()
-  const rows = await runInsForge<Row[]>(
+  const rows = await runBackend<Row[]>(
     () =>
-      insforge.database
+      backend.database
         .from('canvas_item_links')
         .select('source_url, canvas_item_type, created_at')
         .eq('owner_id', ownerId)

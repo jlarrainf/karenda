@@ -53,7 +53,7 @@ describe('SubjectsPage', () => {
     render(<SubjectsPage />)
 
     expect(await screen.findByText(/Canvas vinculado:/)).toBeVisible()
-    await user.click(screen.getByRole('button', { name: 'Editar' }))
+    await user.click(screen.getByRole('button', { name: 'Editar Algoritmos' }))
     await user.click(screen.getByRole('button', { name: 'Desvincular' }))
     await user.click(screen.getByRole('button', { name: 'Desvincular curso' }))
 

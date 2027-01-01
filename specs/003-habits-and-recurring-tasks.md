@@ -257,6 +257,10 @@ siguiente fecha. Completar una tarea no crea una estadística de hábito.
 - **RF-H-07 [EARS: evento]:** Cuando el usuario registre un hábito binario, el
   sistema deberá crear o actualizar un registro de cumplimiento para la fecha
   local seleccionada.
+- **RF-H-07.1 [EARS: evento]:** Cuando el usuario desmarque un hábito completado
+  u omitido, desde `Hoy` o desde `Historial`, el sistema deberá eliminar solo el
+  registro manual de esa fecha y recalcular su estado. No deberá afectar otras
+  fechas ni registros provenientes de KOReader.
 - **RF-H-08 [EARS: evento]:** Cuando el usuario registre un hábito de cantidad o
   duración, el sistema deberá permitir introducir un valor, mostrar el avance
   respecto de la meta y conservar la unidad configurada.

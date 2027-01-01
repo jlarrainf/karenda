@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ProtectedLayout } from './ProtectedLayout.tsx'
 
 const mocks = vi.hoisted(() => ({
@@ -15,112 +15,96 @@ vi.mock('../../stores/sessionStore.ts', () => ({
   useSessionStore: (selector: (state: typeof mocks) => unknown) => selector(mocks),
 }))
 
-describe('ProtectedLayout', () => {
-  afterEach(() => {
-    vi.useRealTimers()
-  })
+function renderLayout(path = '/calendar') {
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <ProtectedLayout />
+    </MemoryRouter>,
+  )
+}
 
+describe('ProtectedLayout', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    document.body.style.overflow = ''
-    Object.defineProperty(window, 'scrollY', {
-      configurable: true,
-      value: 0,
-    })
+    mocks.error = null
   })
 
-  it('follows scroll direction continuously and settles the header smoothly', () => {
-    vi.useFakeTimers()
+  it('keeps the three main areas one step away on desktop and mobile', () => {
+    renderLayout('/habits')
 
-    render(
-      <MemoryRouter>
-        <ProtectedLayout />
-      </MemoryRouter>,
+    for (const name of ['Áreas principales', 'Navegación inferior']) {
+      const navigation = within(screen.getByRole('navigation', { name }))
+      expect(navigation.getByRole('link', { name: 'Calendario' })).toHaveAttribute(
+        'href',
+        '/calendar',
+      )
+      expect(navigation.getByRole('link', { name: 'Notas' })).toHaveAttribute(
+        'href',
+        '/notes',
+      )
+      expect(navigation.getByRole('link', { name: 'Hábitos' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      )
+    }
+  })
+
+  it('reserves space for the bottom navigation and the system bar', () => {
+    renderLayout()
+
+    expect(screen.getByRole('navigation', { name: 'Navegación inferior' })).toHaveClass(
+      'fixed',
+      'pb-[var(--safe-area-inset-bottom)]',
     )
-
-    const header = screen.getByRole('banner')
-    Object.defineProperty(header, 'offsetHeight', {
-      configurable: true,
-      value: 100,
-    })
-
-    expect(header).not.toHaveStyle({ transform: 'translate3d(0, -100px, 0)' })
-
-    Object.defineProperty(window, 'scrollY', { configurable: true, value: 30 })
-    fireEvent.scroll(window)
-    expect(header).toHaveStyle({ transform: 'translate3d(0, -30px, 0)' })
-
-    Object.defineProperty(window, 'scrollY', { configurable: true, value: 60 })
-    fireEvent.scroll(window)
-    expect(header).toHaveStyle({ transform: 'translate3d(0, -60px, 0)' })
-
-    Object.defineProperty(window, 'scrollY', { configurable: true, value: 20 })
-    fireEvent.scroll(window)
-
-    expect(header).toHaveStyle({ transform: 'translate3d(0, -20px, 0)' })
-
-    vi.advanceTimersByTime(140)
-
-    expect(header).toHaveStyle({ transform: 'translate3d(0, 0px, 0)' })
-    expect(header.style.transition).toContain('220ms')
+    expect(screen.getByRole('main')).toHaveClass(
+      'pb-[calc(1.5rem+var(--bottom-nav-height)+var(--safe-area-inset-bottom))]',
+    )
   })
 
-  it('traps mobile drawer focus and makes the page content inert', async () => {
+  it('opens the secondary destinations in a sheet and returns focus on close', async () => {
     const user = userEvent.setup()
+    renderLayout()
 
-    render(
-      <MemoryRouter>
-        <ProtectedLayout />
-      </MemoryRouter>,
+    const moreButton = screen.getByRole('button', { name: 'Más' })
+    await user.click(moreButton)
+
+    const sheet = screen.getByRole('dialog', { name: 'Más opciones' })
+    expect(within(sheet).getByRole('link', { name: 'Asignaturas' })).toBeInTheDocument()
+    expect(within(sheet).getByRole('link', { name: 'Asistentes' })).toHaveAttribute(
+      'href',
+      '/mcp/connections',
     )
+    expect(within(sheet).queryByRole('link', { name: 'Calendario' })).toBeNull()
 
-    const menuButton = screen.getByRole('button', { name: 'Abrir menú' })
-    await user.click(menuButton)
-
-    const dialog = screen.getByRole('dialog', { name: 'Navegación' })
-    const appContent = document.querySelector('div[aria-hidden="true"]')
-    const drawerContainer = dialog.parentElement
-
-    expect(dialog).toBeVisible()
-    expect(drawerContainer).toHaveClass('top-[var(--safe-area-inset-top)]')
-    expect(dialog).toHaveClass(
-      'pb-[calc(1.25rem+var(--safe-area-inset-bottom))]',
-    )
-    expect(
-      within(dialog).queryByRole('link', { name: 'Calendario' }),
-    ).not.toBeInTheDocument()
-    expect(
-      within(dialog).queryByRole('link', { name: 'Hábitos' }),
-    ).not.toBeInTheDocument()
-    expect(
-      within(dialog).queryByRole('link', { name: 'Notas' }),
-    ).not.toBeInTheDocument()
-    expect(within(dialog).getByRole('link', { name: 'Asignaturas' })).toBeVisible()
-    expect(appContent).toHaveProperty('inert', true)
-    expect(document.body.style.overflow).toBe('hidden')
-
-    await user.keyboard('{Escape}')
-
-    expect(screen.queryByRole('dialog', { name: 'Navegación' })).not.toBeInTheDocument()
-    expect(menuButton).toHaveFocus()
-    expect(appContent).toHaveProperty('inert', false)
-    expect(document.body.style.overflow).toBe('')
+    await user.click(within(sheet).getByRole('button', { name: 'Cerrar' }))
+    expect(screen.queryByRole('dialog', { name: 'Más opciones' })).toBeNull()
+    expect(moreButton).toHaveFocus()
   })
 
-  it('keeps calendar, habits, and notes available as primary destinations', () => {
-    render(
-      <MemoryRouter>
-        <ProtectedLayout />
-      </MemoryRouter>,
+  it('closes the sheet after choosing a destination', async () => {
+    const user = userEvent.setup()
+    renderLayout()
+
+    await user.click(screen.getByRole('button', { name: 'Más' }))
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'Más opciones' })).getByRole('link', {
+        name: 'Dispositivos',
+      }),
     )
 
-    expect(
-      screen.getAllByRole('navigation', { name: 'Áreas principales' }),
-    ).toHaveLength(2)
-    expect(screen.getAllByRole('link', { name: 'Calendario' })).toHaveLength(2)
-    expect(screen.getAllByRole('link', { name: 'Hábitos' })).toHaveLength(2)
-    expect(screen.getAllByRole('link', { name: 'Notas' })).toHaveLength(2)
-    expect(screen.getByText('Organización y conexiones')).toBeVisible()
-    expect(document.querySelectorAll('img[src="/karenda-app-icon.png"]')).toHaveLength(2)
+    expect(screen.queryByRole('dialog', { name: 'Más opciones' })).toBeNull()
+  })
+
+  it('shows the account, its errors and the sign-out action', async () => {
+    const user = userEvent.setup()
+    mocks.error = 'No se pudo cerrar la sesión.'
+    renderLayout()
+
+    const sidebar = within(screen.getByRole('complementary', { name: 'Barra lateral' }))
+    expect(sidebar.getByText('student@example.com')).toBeVisible()
+    expect(sidebar.getByRole('alert')).toHaveTextContent('No se pudo cerrar la sesión.')
+
+    await user.click(sidebar.getByRole('button', { name: 'Cerrar sesión' }))
+    expect(mocks.signOut).toHaveBeenCalledOnce()
   })
 })

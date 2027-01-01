@@ -190,16 +190,22 @@ export async function addToolSecuritySchemes(request: Request, response: Respons
   }
 }
 
+/** Supabase keeps the function name in the path that the function receives. */
+export function routePath(url: string): string {
+  return new URL(url).pathname
+    .replace(/^\/functions\/v1(?=\/)/, "")
+    .replace(/^\/karenda-mcp(?=\/|$)/, "") || "/";
+}
+
 export default async function handle(request: Request): Promise<Response> {
   let config: ReturnType<typeof createOAuthConfig>;
   try {
-    const baseUrl = Deno.env.get("INSFORGE_BASE_URL") ?? "";
-    config = createOAuthConfig(baseUrl);
+    config = createOAuthConfig();
   } catch {
     return errorResponse(503, "El servicio de Karenda MCP no está configurado.");
   }
 
-  const path = new URL(request.url).pathname;
+  const path = routePath(request.url);
   const oauth = await oauthRoute(request, path, config);
   if (oauth) return corsResponse(request, oauth, config);
 
@@ -227,7 +233,7 @@ export default async function handle(request: Request): Promise<Response> {
 
   let protections: McpProtectionStore;
   try {
-    protections = createPersistentMcpProtectionStore(config.baseUrl, config.encryptionKey);
+    protections = createPersistentMcpProtectionStore(config.encryptionKey);
     const allowedByIp = await protections.consumeRateLimit(
       `ip:${forwardedClientAddress(request) ?? "unknown-client"}:mcp:transport`,
       60,

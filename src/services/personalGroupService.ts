@@ -1,12 +1,12 @@
-import { insforge } from '../lib/insforge/client.ts'
-import type { Database } from '../lib/insforge/database.types.ts'
+import { backend } from '../lib/backend/client.ts'
+import type { Database } from '../lib/backend/database.types.ts'
 import type { PersonalGroup } from '../types/domain.ts'
 import { requireCurrentUserId } from './authService.ts'
 import {
   AppError,
-  runInsForge,
-  runInsForgeAction,
-  runInsForgeOptional,
+  runBackend,
+  runBackendAction,
+  runBackendOptional,
 } from './errors.ts'
 import {
   entityIdSchema,
@@ -35,9 +35,9 @@ function mapPersonalGroup(row: PersonalGroupRow): PersonalGroup {
 
 export async function listPersonalGroups(): Promise<PersonalGroup[]> {
   const ownerId = await requireCurrentUserId()
-  const data = await runInsForge<PersonalGroupRow[]>(
+  const data = await runBackend<PersonalGroupRow[]>(
     () =>
-      insforge.database
+      backend.database
         .from('personal_groups')
         .select(PERSONAL_GROUP_COLUMNS)
         .eq('owner_id', ownerId)
@@ -53,9 +53,9 @@ export async function listPersonalGroups(): Promise<PersonalGroup[]> {
 export async function getPersonalGroup(id: string): Promise<PersonalGroup | null> {
   const ownerId = await requireCurrentUserId()
   const parsedId = parseInput(entityIdSchema, id)
-  const data = await runInsForgeOptional<PersonalGroupRow>(
+  const data = await runBackendOptional<PersonalGroupRow>(
     () =>
-      insforge.database
+      backend.database
         .from('personal_groups')
         .select(PERSONAL_GROUP_COLUMNS)
         .eq('id', parsedId)
@@ -72,9 +72,9 @@ export async function createPersonalGroup(
 ): Promise<PersonalGroup> {
   const ownerId = await requireCurrentUserId()
   const parsed = parseInput(personalGroupInputSchema, input)
-  const data = await runInsForge<PersonalGroupRow>(
+  const data = await runBackend<PersonalGroupRow>(
     () =>
-      insforge.database
+      backend.database
         .from('personal_groups')
         .insert([{ owner_id: ownerId, ...parsed }])
         .select(PERSONAL_GROUP_COLUMNS)
@@ -92,9 +92,9 @@ export async function updatePersonalGroup(
   const ownerId = await requireCurrentUserId()
   const parsedId = parseInput(entityIdSchema, id)
   const parsed = parseInput(personalGroupPatchSchema, input)
-  const data = await runInsForge<PersonalGroupRow>(
+  const data = await runBackend<PersonalGroupRow>(
     () =>
-      insforge.database
+      backend.database
         .from('personal_groups')
         .update(parsed)
         .eq('id', parsedId)
@@ -116,9 +116,9 @@ export async function deletePersonalGroup(id: string): Promise<void> {
     throw new AppError('not_found', 'No se encontró el grupo personal.')
   }
 
-  await runInsForgeAction(
+  await runBackendAction(
     () =>
-      insforge.database
+      backend.database
         .from('personal_groups')
         .delete()
         .eq('id', parsedId)

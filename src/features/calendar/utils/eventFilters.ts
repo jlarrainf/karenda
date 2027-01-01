@@ -1,4 +1,5 @@
 import type {
+  CalendarDisplayItem,
   CalendarEvent,
   EventKind,
   EventStatus,
@@ -136,6 +137,33 @@ export function filterCalendarEvents(
         getEventSortValue(left) - getEventSortValue(right) ||
         left.id.localeCompare(right.id),
     )
+}
+
+/**
+ * Habits and recurring tasks have no kind, subject, group or event status, so
+ * any of those filters hides them. Text and date filters still apply.
+ */
+export function filterDisplayItems(
+  items: CalendarDisplayItem[],
+  filters: CalendarFilters,
+): CalendarDisplayItem[] {
+  if (
+    filters.kinds.length > 0 ||
+    filters.subjectIds.length > 0 ||
+    filters.personalGroupIds.length > 0 ||
+    filters.statuses.length > 0
+  ) {
+    return []
+  }
+
+  const normalizedSearch = normalizeSearchText(filters.search)
+
+  return items.filter(
+    (item) =>
+      (!filters.startDate || item.startDate >= filters.startDate) &&
+      (!filters.endDate || item.startDate <= filters.endDate) &&
+      (!normalizedSearch || normalizeSearchText(item.title).includes(normalizedSearch)),
+  )
 }
 
 export function countActiveCalendarFilters(filters: CalendarFilters): number {

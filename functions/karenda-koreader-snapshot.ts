@@ -1,17 +1,19 @@
-import { createAdminClient } from 'npm:@insforge/sdk'
+import {
+  allowedOrigins,
+  backendSecretKey,
+  backendUrl,
+  CLIENT_HEADERS,
+  createAdminClient,
+} from './_shared/backend.ts'
 
-const BASE_URL = Deno.env.get('INSFORGE_BASE_URL') ?? ''
-const ADMIN_API_KEY = Deno.env.get('API_KEY') ?? ''
+const BASE_URL = backendUrl()
+const ADMIN_API_KEY = backendSecretKey()
 const DEFAULT_TIMEZONE = 'America/Santiago'
 const SCHEMA_VERSION = 1
 const MAX_JSON_BYTES = 1024 * 1024
 const PAGE_SIZE = 500
 
-const ALLOWED_ORIGINS = new Set([
-  'https://5zz5dxgt.insforge.site',
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
-])
+const ALLOWED_ORIGINS = allowedOrigins()
 
 const SUBJECT_COLUMNS = 'id, name, code, abbreviation, color, updated_at'
 const PERSONAL_GROUP_COLUMNS = 'id, name, color, updated_at'
@@ -41,7 +43,7 @@ function getBearerToken(request: Request): string | null {
 function getCorsHeaders(request: Request): HeadersInit {
   const origin = request.headers.get('Origin')
   const headers: Record<string, string> = {
-    'Access-Control-Allow-Headers': 'Authorization, Content-Type, If-None-Match',
+    'Access-Control-Allow-Headers': `${CLIENT_HEADERS}, If-None-Match`,
     'Access-Control-Allow-Methods': 'GET, OPTIONS',
     Vary: 'Origin',
   }
@@ -89,7 +91,7 @@ function getAdminClient() {
     )
   }
 
-  return createAdminClient({ baseUrl: BASE_URL, apiKey: ADMIN_API_KEY })
+  return createAdminClient()
 }
 
 async function hashToken(token: string): Promise<string> {
@@ -208,7 +210,7 @@ interface SnapshotDateTimeParts {
   second: number
 }
 
-// InsForge deploys this handler as a single file, so timezone projection stays inline.
+// Timezone projection stays inline so this handler has no local dependencies.
 function getDateTimeParts(value: Date, timezone: string): SnapshotDateTimeParts {
   const parts = new Intl.DateTimeFormat('en-CA', {
     day: '2-digit',
@@ -400,8 +402,9 @@ async function fetchEvents(
       .from('events')
       .select(EVENT_COLUMNS)
       .eq('owner_id', ownerId)
+      // A null end never matches a comparison, so all-day events also match by start.
       .or(
-        `and(start_at.gte.${timedStartAt},start_at.lt.${timedEndAt},is_all_day.eq.false),and(start_at.lt.${timedEndAt},end_at.gt.${timedStartAt},is_all_day.eq.false),and(is_all_day.eq.true,start_at.lt.${allDayEndAt},end_at.gte.${allDayStartAt})`,
+        `and(start_at.gte.${timedStartAt},start_at.lt.${timedEndAt},is_all_day.eq.false),and(start_at.lt.${timedEndAt},end_at.gt.${timedStartAt},is_all_day.eq.false),and(is_all_day.eq.true,start_at.gte.${allDayStartAt},start_at.lt.${allDayEndAt}),and(is_all_day.eq.true,start_at.lt.${allDayEndAt},end_at.gte.${allDayStartAt})`,
       )
       .order('start_at', { ascending: true })
       .order('id', { ascending: true })

@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { insforge } from '../lib/insforge/client.ts'
-import type { Database } from '../lib/insforge/database.types.ts'
+import { backend } from '../lib/backend/client.ts'
+import type { Database } from '../lib/backend/database.types.ts'
 import type { KoreaderHabitLink, KoreaderMetricKey } from '../types/domain.ts'
 import {
   KOREADER_METRICS,
@@ -8,7 +8,7 @@ import {
   type KoreaderSetupInput,
 } from '../types/koreaderStats.ts'
 import type { DeviceTokenMetadata } from '../types/deviceToken.ts'
-import { runInsForge, runInsForgeAction } from './errors.ts'
+import { runBackend, runBackendAction } from './errors.ts'
 import { requireCurrentUserId } from './authService.ts'
 import { listHabits } from './habitService.ts'
 
@@ -75,9 +75,9 @@ function mapLink(row: LinkRow): KoreaderHabitLink {
 }
 
 function invoke<T>(method: 'GET' | 'POST', body?: Record<string, unknown>) {
-  return runInsForge(
+  return runBackend(
     () =>
-      insforge.functions.invoke<T>(FUNCTION_NAME, {
+      backend.functions.invoke<T>(FUNCTION_NAME, {
         method,
         ...(body ? { body } : {}),
       }),
@@ -131,9 +131,9 @@ export async function setKoreaderLinkStatus(
   status: 'active' | 'paused' | 'revoked',
 ): Promise<void> {
   await requireCurrentUserId()
-  await runInsForgeAction(
+  await runBackendAction(
     () =>
-      insforge.functions.invoke(FUNCTION_NAME, {
+      backend.functions.invoke(FUNCTION_NAME, {
         method: 'POST',
         body: { action: 'status', link_id: linkId, status },
       }),

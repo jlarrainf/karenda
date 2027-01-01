@@ -1,12 +1,15 @@
-import { useState } from 'react'
-import { useForm, type FieldErrors } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import type { PersonalGroup } from '../../../types/domain.ts'
 import {
   personalGroupInputSchema,
   type PersonalGroupInput,
 } from '../../../services/validation.ts'
 import { Button } from '../../../components/ui/Button.tsx'
-import { ColorField, TextField } from '../../../components/ui/FormField.tsx'
+import { ColorField } from '../../../components/ui/ColorField.tsx'
+import { ColorTile } from '../../../components/ui/ColorTile.tsx'
+import { TextField } from '../../../components/ui/FormField.tsx'
+import { SheetFooter } from '../../../components/ui/Sheet.tsx'
+import { NEUTRAL_ITEM_COLOR } from '../../../lib/color/color.ts'
 
 interface PersonalGroupFormProps {
   group: PersonalGroup | null
@@ -16,19 +19,8 @@ interface PersonalGroupFormProps {
 }
 
 interface PersonalGroupFormValues {
-  color: string
+  color: string | null
   name: string
-}
-
-function focusFirstGroupError(
-  errors: FieldErrors<PersonalGroupFormValues>,
-  setFocus: (name: keyof PersonalGroupFormValues) => void,
-) {
-  const firstField = errors.name ? 'name' : errors.color ? 'color' : undefined
-
-  if (firstField) {
-    setFocus(firstField)
-  }
 }
 
 export function PersonalGroupForm({
@@ -37,28 +29,28 @@ export function PersonalGroupForm({
   onCancel,
   onSubmit,
 }: PersonalGroupFormProps) {
-  const [hasColor, setHasColor] = useState(Boolean(group?.color))
   const {
+    control,
     register: registerField,
     handleSubmit,
     clearErrors,
     setError,
     setFocus,
+    setValue,
     formState: { errors },
   } = useForm<PersonalGroupFormValues>({
     defaultValues: {
-      color: group?.color ?? '#2F625A',
+      color: group?.color ?? null,
       name: group?.name ?? '',
     },
     mode: 'onBlur',
   })
 
+  const [color, name] = useWatch({ control, name: ['color', 'name'] })
+
   const handleFormSubmit = async (values: PersonalGroupFormValues) => {
     clearErrors()
-    const parsed = personalGroupInputSchema.safeParse({
-      color: hasColor ? values.color : null,
-      name: values.name,
-    })
+    const parsed = personalGroupInputSchema.safeParse(values)
 
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
@@ -80,61 +72,57 @@ export function PersonalGroupForm({
       className="space-y-5"
       noValidate
       onSubmit={(event) =>
-        void handleSubmit(handleFormSubmit, (formErrors) =>
-          focusFirstGroupError(formErrors, setFocus),
-        )(event)
+        void handleSubmit(handleFormSubmit, (formErrors) => {
+          if (formErrors.name) setFocus('name')
+        })(event)
       }
     >
-      <div>
-        <h2 className="text-xl font-bold tracking-tight text-ink">
-          {group ? 'Editar grupo personal' : 'Nuevo grupo personal'}
-        </h2>
-        <p className="mt-2 text-sm leading-6 text-ink-muted">
-          Agrupa tus eventos personales sin mezclarlos con tus asignaturas.
-        </p>
+      <div className="flex items-center gap-4 rounded-control bg-surface-subtle p-4">
+        <ColorTile
+          className="size-14 text-xl"
+          color={color ?? NEUTRAL_ITEM_COLOR}
+          text={name.trim().charAt(0).toLocaleUpperCase('es')}
+        />
+        <div className="min-w-0">
+          <p className="truncate font-medium text-ink">
+            {name.trim() || 'Nombre del grupo'}
+          </p>
+          <p className="text-[0.8125rem] leading-5 text-ink-muted">
+            Así lo reconocerás en el calendario.
+          </p>
+        </div>
       </div>
 
       <TextField
         autoComplete="off"
+        data-initial-focus
         error={errors.name?.message}
         id="personal-group-name"
         label="Nombre"
         maxLength={160}
+        placeholder="Salud, familia, trabajo…"
         required
         {...registerField('name')}
       />
 
-      <label className="flex min-h-11 items-center gap-3 text-sm font-semibold text-ink">
-        <input
-          checked={hasColor}
-          className="size-4 accent-brand focus-visible:ring-4 focus-visible:ring-brand-soft"
-          onChange={(event) => setHasColor(event.target.checked)}
-          type="checkbox"
-        />
-        <span>Asignar un color a este grupo</span>
-      </label>
-
       <ColorField
-        disabled={!hasColor}
+        allowsNone
         error={errors.color?.message}
-        hint={
-          hasColor
-            ? 'El color ayuda a distinguir tus eventos personales.'
-            : 'Se usará un color neutro.'
-        }
+        hint={color ? undefined : 'Sin color se usará un tono neutro.'}
         id="personal-group-color"
-        label="Color (opcional)"
-        {...registerField('color')}
+        label="Color"
+        onChange={(nextColor) => setValue('color', nextColor, { shouldDirty: true })}
+        value={color}
       />
 
-      <div className="flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:justify-end">
+      <SheetFooter>
         <Button disabled={isLoading} onClick={onCancel} variant="ghost">
           Cancelar
         </Button>
         <Button isLoading={isLoading} loadingLabel="Guardando…" type="submit">
           {group ? 'Guardar cambios' : 'Guardar grupo'}
         </Button>
-      </div>
+      </SheetFooter>
     </form>
   )
 }

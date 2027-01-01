@@ -117,7 +117,7 @@ pruebas autenticadas de backend.
   como overlays in-place asíncronos y cubrir los descriptores y callbacks con un
   smoke. El retorno real al stack subyacente queda pendiente en KR-T36.
 - [x] **KR-T26a: Reordenar la lectura de notas.** Abrir en lista/detalle y dejar
-  creación, edición y eliminación detrás de `Configurar notas`.
+  creación, edición y eliminación como acciones explícitas de la misma pantalla.
 - [x] **KR-T26b: Filtrar notas por asignatura.** Añadir `Todos los ramos` primero,
   una opción por asignatura y mantener grupos personales independientes.
 - [x] **KR-T26c: Renderizar fórmulas Markdown.** Añadir matemáticas seguras a la

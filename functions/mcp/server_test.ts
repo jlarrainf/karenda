@@ -7,7 +7,6 @@ import type { McpPrincipal } from "./oauth.ts";
 const principal: McpPrincipal = {
   ownerId: "00000000-0000-4000-8000-000000000001",
   scopes: [],
-  accessToken: "test-token",
   clientId: "test-client",
   grantId: "00000000-0000-4000-8000-000000000002",
 };

@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- Dynamic PostgREST builders keep the table projections shared with existing Karenda services. */
-import { createClient } from "npm:@insforge/sdk@1.5.2";
+import { createClient } from "../_shared/backend.ts";
 import {
   eventInputSchema,
   eventPatchSchema,

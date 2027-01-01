@@ -46,8 +46,8 @@ Antes de crear la APK, configura las variables públicas de InsForge en
 ni confirmarse en Git:
 
 ```text
-VITE_INSFORGE_URL=https://5zz5dxgt.us-east.insforge.app
-VITE_INSFORGE_ANON_KEY=tu-clave-anonima
+VITE_SUPABASE_URL=https://tu-proyecto.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_tu-clave
 ```
 
 ```text

@@ -57,13 +57,14 @@ Calendar.
   permanece abierta, se reintenta cada 15 minutos. Android puede pausar la app
   en segundo plano; con Karenda cerrada, una edición remota se refleja al abrir
   la app nuevamente.
-- En navegador web se explica que la conexión directa requiere abrir la app
-  Android instalada.
+- En navegador web, `Dispositivos` explica que la conexión directa requiere
+  abrir la app Android instalada. El calendario no muestra ese aviso.
 
 ## 3. Requisitos Funcionales
 
 - **RF-PCS-01:** La persona puede conectar Karenda con un calendario local del
-  teléfono Android desde el calendario de Karenda.
+  teléfono Android desde `Dispositivos` o desde la franja del calendario, que
+  solo aparece en la app Android.
 - **RF-PCS-02:** La app crea calendarios locales separados por asignatura y
   grupo personal, más categorías de respaldo para eventos sin relación válida.
   Cada calendario conserva un nombre y color legibles.

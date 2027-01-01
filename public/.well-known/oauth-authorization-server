@@ -1,0 +1,42 @@
+{
+  "issuer": "https://karenda.pages.dev",
+  "authorization_endpoint": "https://hxwcxbjmrwosqydjargj.supabase.co/functions/v1/karenda-mcp/oauth/authorize",
+  "token_endpoint": "https://hxwcxbjmrwosqydjargj.supabase.co/functions/v1/karenda-mcp/oauth/token",
+  "registration_endpoint": "https://hxwcxbjmrwosqydjargj.supabase.co/functions/v1/karenda-mcp/oauth/register",
+  "revocation_endpoint": "https://hxwcxbjmrwosqydjargj.supabase.co/functions/v1/karenda-mcp/oauth/revoke",
+  "response_types_supported": [
+    "code"
+  ],
+  "grant_types_supported": [
+    "authorization_code",
+    "refresh_token"
+  ],
+  "token_endpoint_auth_methods_supported": [
+    "none"
+  ],
+  "code_challenge_methods_supported": [
+    "S256"
+  ],
+  "authorization_response_iss_parameter_supported": true,
+  "scopes_supported": [
+    "ai:draft",
+    "canvas:read",
+    "canvas:review",
+    "canvas:sync",
+    "catalogs:delete",
+    "catalogs:read",
+    "catalogs:write",
+    "events:delete",
+    "events:read",
+    "events:write",
+    "habits:delete",
+    "habits:read",
+    "habits:write",
+    "notes:delete",
+    "notes:read",
+    "notes:write",
+    "profile:read",
+    "recurring:read",
+    "recurring:write"
+  ]
+}

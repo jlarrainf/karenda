@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Database } from '../lib/insforge/database.types.ts'
+import type { Database } from '../lib/backend/database.types.ts'
+import { matchesOrFilter } from '../test/postgrestFilter.ts'
 import { createEvent, deleteEvent, listAllEvents, listEvents, updateEvent } from './eventService.ts'
 import {
   createNote,
@@ -53,8 +54,8 @@ const mocks = vi.hoisted(() => {
   }
 })
 
-vi.mock('../lib/insforge/client.ts', () => ({
-  insforge: {
+vi.mock('../lib/backend/client.ts', () => ({
+  backend: {
     database: {
       from: mocks.databaseFrom,
     },
@@ -367,6 +368,24 @@ describe('domain services', () => {
     expect(mocks.primaryQuery.or).toHaveBeenCalledWith(
       expect.stringContaining(new Date(2026, 8, 1).toISOString()),
     )
+  })
+
+  it('RF-21 finds the all-day events of a single day, with or without an end', async () => {
+    mocks.primaryQuery.limit.mockResolvedValue({ data: [], error: null })
+
+    await listEvents({
+      endAt: '2026-11-22T00:00:00-03:00',
+      startAt: '2026-11-21T00:00:00-03:00',
+    })
+
+    const filter = String(mocks.primaryQuery.or.mock.lastCall?.[0])
+    const isListed = (start_at: string, end_at: string | null) =>
+      matchesOrFilter({ end_at, is_all_day: true, start_at }, filter)
+
+    expect(isListed('2026-11-21T00:00:00+00:00', null)).toBe(true)
+    expect(isListed('2026-11-19T00:00:00+00:00', '2026-11-21T00:00:00+00:00')).toBe(true)
+    expect(isListed('2026-11-20T00:00:00+00:00', null)).toBe(false)
+    expect(isListed('2026-11-19T00:00:00+00:00', '2026-11-20T00:00:00+00:00')).toBe(false)
   })
 
   it('paginates every event for phone calendar sync under the authenticated owner', async () => {

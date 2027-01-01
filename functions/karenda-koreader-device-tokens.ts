@@ -1,7 +1,14 @@
-import { createAdminClient, createClient } from 'npm:@insforge/sdk'
+import {
+  allowedOrigins,
+  backendSecretKey,
+  backendUrl,
+  CLIENT_HEADERS,
+  createAdminClient,
+  createClient,
+} from './_shared/backend.ts'
 
-const BASE_URL = Deno.env.get('INSFORGE_BASE_URL') ?? ''
-const ADMIN_API_KEY = Deno.env.get('API_KEY') ?? ''
+const BASE_URL = backendUrl()
+const ADMIN_API_KEY = backendSecretKey()
 const DEFAULT_SCOPES = ['read:snapshot']
 const ALLOWED_SCOPES = new Set([
   'read:snapshot',
@@ -13,14 +20,7 @@ const PAIRING_CODE_TTL_MS = 10 * 60 * 1000
 const PAIRING_RATE_LIMIT = 12
 const PAIRING_RATE_WINDOW_SECONDS = 60
 
-const ALLOWED_ORIGINS = new Set([
-  'https://5zz5dxgt.insforge.site',
-  'https://5zz5dxgt-tkp.insforge.site',
-  'https://karenda.insforge.site',
-  'https://localhost',
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
-])
+const ALLOWED_ORIGINS = allowedOrigins()
 
 const TOKEN_COLUMNS =
   'id, label, scopes, created_at, updated_at, last_used_at, revoked_at, expires_at'
@@ -46,7 +46,7 @@ function getBearerToken(request: Request): string | null {
 function getCorsHeaders(request: Request): HeadersInit {
   const origin = request.headers.get('Origin')
   const headers: Record<string, string> = {
-    'Access-Control-Allow-Headers': 'Authorization, Content-Type, If-None-Match',
+    'Access-Control-Allow-Headers': `${CLIENT_HEADERS}, If-None-Match`,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     Vary: 'Origin',
   }
@@ -89,7 +89,7 @@ function getAdminClient() {
     )
   }
 
-  return createAdminClient({ baseUrl: BASE_URL, apiKey: ADMIN_API_KEY })
+  return createAdminClient()
 }
 
 async function getAuthenticatedUser(request: Request) {
@@ -99,7 +99,7 @@ async function getAuthenticatedUser(request: Request) {
     throw new RequestError(401, 'UNAUTHORIZED', 'La sesión web no es válida.')
   }
 
-  const client = createClient({ baseUrl: BASE_URL, accessToken })
+  const client = createClient({ accessToken })
   const { data, error } = await client.auth.getCurrentUser()
 
   if (error || !data?.user?.id) {

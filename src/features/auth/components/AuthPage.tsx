@@ -1,6 +1,16 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useForm, type FieldErrors } from 'react-hook-form'
+import { BrandMark } from '../../../components/layout/BrandMark.tsx'
+import { Button } from '../../../components/ui/Button.tsx'
+import { TextField } from '../../../components/ui/FormField.tsx'
+import { Notice } from '../../../components/ui/Notice.tsx'
+import {
+  capitalizeFirst,
+  formatDate,
+  getDateParts,
+  getTodayKey,
+} from '../../../lib/dates/dateLabels.ts'
 import {
   emailVerificationInputSchema,
   registerInputSchema,
@@ -33,11 +43,9 @@ function getSafeRedirectPath(state: unknown): string {
   return '/calendar'
 }
 
-function inputClassName(hasError: boolean): string {
-  return [
-    'mt-2 min-h-11 w-full rounded-control border bg-surface px-3.5 text-sm text-ink transition-colors duration-state placeholder:text-ink-subtle hover:border-border-strong focus:border-focus focus:ring-4 focus:ring-brand-soft disabled:cursor-not-allowed disabled:bg-surface-subtle',
-    hasError ? 'border-danger' : 'border-border',
-  ].join(' ')
+/** Accounts are created by invitation unless the deployment opens registration. */
+function isSignupEnabled(): boolean {
+  return import.meta.env.VITE_SIGNUP_ENABLED === 'true'
 }
 
 function focusFirstError(
@@ -57,8 +65,52 @@ function focusFirstError(
   }
 }
 
+function AuthLayout({ children }: { children: ReactNode }) {
+  const today = getTodayKey()
+  const parts = getDateParts(today)
+
+  return (
+    <main
+      className="grid min-h-dvh bg-canvas lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]"
+      id="main-content"
+    >
+      <div
+        aria-hidden="true"
+        className="hidden flex-col justify-between bg-cover p-12 text-cover-ink lg:flex"
+      >
+        <BrandMark />
+        {parts ? (
+          <div>
+            <p className="text-2xl font-medium">{capitalizeFirst(parts.weekday)}</p>
+            <p className="-ml-2 text-[clamp(12rem,24vw,22rem)] font-medium leading-[0.84] tracking-[-0.05em]">
+              {parts.day}
+            </p>
+            <p className="mt-6 text-2xl text-cover-muted">
+              {parts.month} de {parts.year}
+            </p>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="flex min-w-0 flex-col px-5 py-6 sm:px-10">
+        <div className="flex items-center justify-between gap-4 lg:hidden">
+          <BrandMark className="text-ink" />
+          <p className="text-right text-sm text-ink-muted">{formatDate(today)}</p>
+        </div>
+        <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-10">
+          {children}
+        </div>
+      </div>
+    </main>
+  )
+}
+
+const inlineLinkClassName =
+  'font-medium text-brand underline underline-offset-2 transition-colors duration-state hover:text-brand-strong'
+
 export function AuthPage({ mode }: AuthPageProps) {
   const isRegister = mode === 'register'
+  const canRegister = isSignupEnabled()
   const navigate = useNavigate()
   const location = useLocation()
   const [registrationComplete, setRegistrationComplete] = useState(false)
@@ -188,317 +240,158 @@ export function AuthPage({ mode }: AuthPageProps) {
     }
   }
 
+  if (isRegister && !canRegister) {
+    return (
+      <AuthLayout>
+        <h1 className="text-title font-semibold leading-9 text-ink">
+          El registro está cerrado
+        </h1>
+        <p className="mt-2 text-sm leading-6 text-ink-muted">
+          Por ahora Karenda no admite cuentas nuevas. Si ya tienes una, entra con tu
+          correo y tu contraseña.
+        </p>
+        <Link
+          className="mt-6 inline-flex min-h-11 items-center justify-center rounded-control bg-brand px-4 text-sm font-medium text-surface transition-colors duration-state hover:bg-brand-strong"
+          to="/login"
+        >
+          Ir a iniciar sesión
+        </Link>
+      </AuthLayout>
+    )
+  }
+
+  if (registrationComplete) {
+    return (
+      <AuthLayout>
+        <h1 className="text-title font-semibold leading-9 text-ink">Revisa tu correo</h1>
+        <p className="mt-2 text-sm leading-6 text-ink-muted" role="status">
+          Enviamos un código a{' '}
+          <strong className="font-medium text-ink">{registrationEmail}</strong>. Escríbelo
+          para activar tu cuenta.
+        </p>
+        <form
+          aria-busy={isLoading}
+          className="mt-8 space-y-5"
+          noValidate
+          onSubmit={(event) => void handleVerificationSubmit(event)}
+        >
+          <TextField
+            autoComplete="one-time-code"
+            error={verificationError ?? undefined}
+            id="verification-code"
+            inputMode="numeric"
+            label="Código de verificación"
+            maxLength={6}
+            onChange={(event) =>
+              setVerificationCode(event.target.value.replace(/\D/g, '').slice(0, 6))
+            }
+            pattern="[0-9]{6}"
+            required
+            value={verificationCode}
+          />
+          {authError ? <Notice tone="danger">{authError}</Notice> : null}
+          <Button
+            className="w-full"
+            isLoading={isLoading}
+            loadingLabel="Verificando…"
+            type="submit"
+          >
+            Verificar correo
+          </Button>
+        </form>
+        <p className="mt-6 text-sm text-ink-muted">
+          <Link className={inlineLinkClassName} to="/login">
+            Ir a iniciar sesión
+          </Link>
+        </p>
+      </AuthLayout>
+    )
+  }
+
   const title = isRegister ? 'Crear cuenta' : 'Iniciar sesión'
-  const description = isRegister
-    ? 'Guarda tu calendario académico y personal en un solo lugar.'
-    : 'Vuelve a tu calendario y retoma lo que tienes por delante.'
-  const alternatePath = isRegister ? '/login' : '/register'
-  const alternateLabel = isRegister ? 'Inicia sesión' : 'Crea una cuenta'
 
   return (
-    <main className="min-h-screen bg-canvas" id="main-content">
-      <div className="mx-auto grid min-h-screen max-w-7xl lg:grid-cols-[minmax(0,0.9fr)_minmax(28rem,1fr)]">
-        <section className="hidden flex-col justify-between bg-brand px-10 py-10 text-surface lg:flex xl:px-16">
-          <div>
-            <div className="flex items-center gap-3" translate="no">
-              <img
-                alt=""
-                aria-hidden="true"
-                className="size-10 shrink-0 object-contain"
-                src="/karenda-app-icon.png"
-              />
-              <span className="text-xl font-bold tracking-tight">Karenda</span>
-            </div>
-            <div className="mt-24 max-w-md">
-              <h1 className="text-4xl font-bold leading-tight tracking-tight text-surface">
-                Una vista tranquila para todo lo que importa.
-              </h1>
-              <p className="mt-5 max-w-sm text-base leading-7 text-brand-soft">
-                Asignaturas, eventos y notas organizados para que puedas decidir qué
-                hacer a continuación.
-              </p>
-            </div>
-          </div>
-          <p className="max-w-sm border-t border-brand-soft/30 pt-5 text-sm leading-6 text-brand-soft">
-            Tus datos pertenecen a tu cuenta y se mantienen separados de otros
-            calendarios.
-          </p>
-        </section>
+    <AuthLayout>
+      <h1 className="text-title font-semibold leading-9 text-ink">{title}</h1>
+      <p className="mt-2 text-sm leading-6 text-ink-muted">
+        {isRegister
+          ? 'Tus ramos, entregas y hábitos en un solo calendario.'
+          : 'Tu calendario te espera donde lo dejaste.'}
+      </p>
 
-        <section className="flex min-w-0 flex-col px-4 py-6 sm:px-8 sm:py-10 lg:px-16 lg:py-12">
-          <div className="flex items-center justify-between gap-4 lg:justify-end">
-            <div className="flex items-center gap-3 lg:hidden" translate="no">
-              <img
-                alt=""
-                aria-hidden="true"
-                className="size-9 shrink-0 object-contain"
-                src="/karenda-app-icon.png"
-              />
-              <span className="font-bold tracking-tight text-ink">Karenda</span>
-            </div>
-            <p className="text-right text-sm text-ink-muted">
-              {isRegister ? '¿Ya tienes una cuenta?' : '¿Primera vez en Karenda?'}{' '}
-              <Link
-                className="font-semibold text-brand underline decoration-brand/40 underline-offset-4 transition-colors duration-state hover:text-brand-strong"
-                to={alternatePath}
-              >
-                {alternateLabel}
-              </Link>
-            </p>
-          </div>
+      <form
+        aria-busy={isLoading}
+        className="mt-8 space-y-5"
+        noValidate
+        onSubmit={(event) =>
+          void handleSubmit(onSubmit, (formErrors) =>
+            focusFirstError(formErrors, setFocus),
+          )(event)
+        }
+      >
+        {isRegister ? (
+          <TextField
+            autoComplete="name"
+            error={errors.name?.message}
+            id="name"
+            label="Nombre"
+            optional
+            {...registerField('name')}
+          />
+        ) : null}
+        <TextField
+          autoComplete="email"
+          error={errors.email?.message}
+          id="email"
+          inputMode="email"
+          label="Correo electrónico"
+          required
+          spellCheck={false}
+          type="email"
+          {...registerField('email')}
+        />
+        <TextField
+          autoComplete={isRegister ? 'new-password' : 'current-password'}
+          error={errors.password?.message}
+          hint={isRegister ? 'Debe tener al menos 6 caracteres.' : undefined}
+          id="password"
+          label="Contraseña"
+          required
+          spellCheck={false}
+          type="password"
+          {...registerField('password')}
+        />
+        {isRegister ? (
+          <TextField
+            autoComplete="new-password"
+            error={errors.confirmPassword?.message}
+            id="confirm-password"
+            label="Repite tu contraseña"
+            required
+            spellCheck={false}
+            type="password"
+            {...registerField('confirmPassword')}
+          />
+        ) : null}
+        {authError ? <Notice tone="danger">{authError}</Notice> : null}
+        <Button
+          className="w-full"
+          isLoading={isLoading}
+          loadingLabel={isRegister ? 'Creando cuenta…' : 'Iniciando sesión…'}
+          type="submit"
+        >
+          {title}
+        </Button>
+      </form>
 
-          <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-12">
-            <div>
-              <h2 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl">
-                {title}
-              </h2>
-              <p className="mt-3 max-w-md text-base leading-7 text-ink-muted">
-                {description}
-              </p>
-            </div>
-
-            {registrationComplete ? (
-              <div
-                aria-live="polite"
-                className="mt-8 space-y-4 rounded-panel border border-success/30 bg-success-soft p-5"
-                role="status"
-              >
-                <div>
-                  <h3 className="font-semibold text-ink">
-                    Revisa tu correo electrónico
-                  </h3>
-                  <p className="mt-2 text-sm leading-6 text-ink-muted">
-                    Te enviamos un código a <strong>{registrationEmail}</strong>.
-                    Confirma tu cuenta para entrar a tu calendario.
-                  </p>
-                </div>
-                <form
-                  aria-busy={isLoading}
-                  className="space-y-4"
-                  noValidate
-                  onSubmit={(event) => void handleVerificationSubmit(event)}
-                >
-                  <div>
-                    <label
-                      className="text-sm font-semibold text-ink"
-                      htmlFor="verification-code"
-                    >
-                      Código de verificación
-                    </label>
-                    <input
-                      aria-describedby={
-                        verificationError ? 'verification-code-error' : undefined
-                      }
-                      aria-invalid={Boolean(verificationError)}
-                      autoComplete="one-time-code"
-                      className={inputClassName(Boolean(verificationError))}
-                      id="verification-code"
-                      inputMode="numeric"
-                      maxLength={6}
-                      onChange={(inputEvent) =>
-                        setVerificationCode(
-                          inputEvent.target.value.replace(/\D/g, '').slice(0, 6),
-                        )
-                      }
-                      pattern="[0-9]{6}"
-                      required
-                      type="text"
-                      value={verificationCode}
-                    />
-                    {verificationError ? (
-                      <p
-                        className="mt-2 text-sm text-danger"
-                        id="verification-code-error"
-                        role="alert"
-                      >
-                        {verificationError}
-                      </p>
-                    ) : null}
-                  </div>
-                  {authError ? (
-                    <div
-                      aria-live="assertive"
-                      className="rounded-control border border-danger/30 bg-danger-soft px-4 py-3 text-sm leading-6 text-danger"
-                      role="alert"
-                    >
-                      {authError}
-                    </div>
-                  ) : null}
-                  <button
-                    className="flex min-h-11 w-full items-center justify-center rounded-control bg-brand px-4 text-sm font-semibold text-surface transition-colors duration-state hover:bg-brand-strong focus-visible:ring-4 focus-visible:ring-brand-soft disabled:cursor-wait disabled:opacity-60"
-                    disabled={isLoading}
-                    type="submit"
-                  >
-                    {isLoading ? 'Verificando…' : 'Verificar correo'}
-                  </button>
-                </form>
-                <Link
-                  className="inline-flex min-h-11 items-center justify-center rounded-control border border-border-strong bg-surface px-4 text-sm font-semibold text-brand transition-colors duration-state hover:bg-brand-soft focus-visible:ring-4 focus-visible:ring-brand-soft"
-                  to="/login"
-                >
-                  Ir a iniciar sesión
-                </Link>
-              </div>
-            ) : (
-              <form
-                aria-busy={isLoading}
-                className="mt-8 space-y-5 rounded-panel border border-border bg-surface p-5 sm:p-6"
-                noValidate
-                onSubmit={(event) =>
-                  void handleSubmit(onSubmit, (formErrors) =>
-                    focusFirstError(formErrors, setFocus),
-                  )(event)
-                }
-              >
-                {isRegister ? (
-                  <div>
-                    <label className="text-sm font-semibold text-ink" htmlFor="name">
-                      Nombre{' '}
-                      <span className="font-normal text-ink-muted">(opcional)</span>
-                    </label>
-                    <input
-                      autoComplete="name"
-                      aria-describedby={errors.name ? 'name-error' : undefined}
-                      aria-invalid={Boolean(errors.name)}
-                      className={inputClassName(Boolean(errors.name))}
-                      id="name"
-                      type="text"
-                      {...registerField('name')}
-                    />
-                    {errors.name ? (
-                      <p
-                        className="mt-2 text-sm text-danger"
-                        id="name-error"
-                        role="alert"
-                      >
-                        {errors.name.message}
-                      </p>
-                    ) : null}
-                  </div>
-                ) : null}
-
-                <div>
-                  <label className="text-sm font-semibold text-ink" htmlFor="email">
-                    Correo electrónico
-                  </label>
-                  <input
-                    autoComplete="email"
-                    aria-describedby={errors.email ? 'email-error' : undefined}
-                    aria-invalid={Boolean(errors.email)}
-                    className={inputClassName(Boolean(errors.email))}
-                    id="email"
-                    inputMode="email"
-                    required
-                    spellCheck={false}
-                    type="email"
-                    {...registerField('email')}
-                  />
-                  {errors.email ? (
-                    <p
-                      className="mt-2 text-sm text-danger"
-                      id="email-error"
-                      role="alert"
-                    >
-                      {errors.email.message}
-                    </p>
-                  ) : null}
-                </div>
-
-                <div>
-                  <label className="text-sm font-semibold text-ink" htmlFor="password">
-                    Contraseña
-                  </label>
-                  <input
-                    autoComplete={isRegister ? 'new-password' : 'current-password'}
-                    aria-describedby={
-                      errors.password ? 'password-help password-error' : 'password-help'
-                    }
-                    aria-invalid={Boolean(errors.password)}
-                    className={inputClassName(Boolean(errors.password))}
-                    id="password"
-                    required
-                    spellCheck={false}
-                    type="password"
-                    {...registerField('password')}
-                  />
-                  <p
-                    className="mt-2 text-xs leading-5 text-ink-muted"
-                    id="password-help"
-                  >
-                    {isRegister
-                      ? 'Debe tener al menos 6 caracteres.'
-                      : 'Usa la contraseña de tu cuenta.'}
-                  </p>
-                  {errors.password ? (
-                    <p
-                      className="mt-2 text-sm text-danger"
-                      id="password-error"
-                      role="alert"
-                    >
-                      {errors.password.message}
-                    </p>
-                  ) : null}
-                </div>
-
-                {isRegister ? (
-                  <div>
-                    <label
-                      className="text-sm font-semibold text-ink"
-                      htmlFor="confirm-password"
-                    >
-                      Repite tu contraseña
-                    </label>
-                    <input
-                      autoComplete="new-password"
-                      aria-describedby={
-                        errors.confirmPassword ? 'confirm-password-error' : undefined
-                      }
-                      aria-invalid={Boolean(errors.confirmPassword)}
-                      className={inputClassName(Boolean(errors.confirmPassword))}
-                      id="confirm-password"
-                      required
-                      spellCheck={false}
-                      type="password"
-                      {...registerField('confirmPassword')}
-                    />
-                    {errors.confirmPassword ? (
-                      <p
-                        className="mt-2 text-sm text-danger"
-                        id="confirm-password-error"
-                        role="alert"
-                      >
-                        {errors.confirmPassword.message}
-                      </p>
-                    ) : null}
-                  </div>
-                ) : null}
-
-                {authError ? (
-                  <div
-                    aria-live="assertive"
-                    className="rounded-control border border-danger/30 bg-danger-soft px-4 py-3 text-sm leading-6 text-danger"
-                    role="alert"
-                  >
-                    {authError}
-                  </div>
-                ) : null}
-
-                <button
-                  className="flex min-h-11 w-full items-center justify-center rounded-control bg-brand px-4 text-sm font-semibold text-surface transition-colors duration-state hover:bg-brand-strong focus-visible:ring-4 focus-visible:ring-brand-soft disabled:cursor-wait disabled:opacity-60"
-                  disabled={isLoading}
-                  type="submit"
-                >
-                  {isLoading
-                    ? isRegister
-                      ? 'Creando cuenta…'
-                      : 'Iniciando sesión…'
-                    : title}
-                </button>
-              </form>
-            )}
-          </div>
-        </section>
-      </div>
-    </main>
+      {canRegister ? (
+        <p className="mt-6 text-sm text-ink-muted">
+          {isRegister ? '¿Ya tienes una cuenta?' : '¿Primera vez en Karenda?'}{' '}
+          <Link className={inlineLinkClassName} to={isRegister ? '/login' : '/register'}>
+            {isRegister ? 'Inicia sesión' : 'Crea una cuenta'}
+          </Link>
+        </p>
+      ) : null}
+    </AuthLayout>
   )
 }

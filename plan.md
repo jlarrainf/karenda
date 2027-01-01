@@ -1,5 +1,10 @@
 # Plan Técnico De Karenda Web
 
+> Este documento conserva decisiones de la implementación existente con
+> InsForge. La arquitectura destino y transición se especifican en
+> `specs/009-backend-hosting-migration.md`. InsForge sigue siendo producción
+> hasta el corte aprobado; el proyecto Supabase `karenda` es staging aislado.
+
 ## 1. Referencias Y Límites
 
 Este plan está subordinado a:

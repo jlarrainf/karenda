@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Database } from '../lib/insforge/database.types.ts'
+import type { Database } from '../lib/backend/database.types.ts'
 import {
   getKoreaderIntegration,
   setupKoreaderHabitLinks,
@@ -11,8 +11,8 @@ const mocks = vi.hoisted(() => ({
   requireCurrentUserId: vi.fn(),
 }))
 
-vi.mock('../lib/insforge/client.ts', () => ({
-  insforge: { functions: { invoke: mocks.invoke } },
+vi.mock('../lib/backend/client.ts', () => ({
+  backend: { functions: { invoke: mocks.invoke } },
 }))
 vi.mock('./authService.ts', () => ({
   requireCurrentUserId: mocks.requireCurrentUserId,

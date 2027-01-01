@@ -1,7 +1,12 @@
-import { createAdminClient } from 'npm:@insforge/sdk'
+import {
+  backendSecretKey,
+  backendUrl,
+  createAdminClient,
+  functionUrl,
+} from './_shared/backend.ts'
 
-const BASE_URL = Deno.env.get('INSFORGE_BASE_URL') ?? ''
-const ADMIN_API_KEY = Deno.env.get('API_KEY') ?? ''
+const BASE_URL = backendUrl()
+const ADMIN_API_KEY = backendSecretKey()
 const SCHEDULE_SECRET = Deno.env.get('CANVAS_SCHEDULE_SECRET') ?? ''
 const PILOT_OWNER_IDS = new Set(
   (Deno.env.get('CANVAS_PILOT_OWNER_IDS') ?? '').split(',').map((value) => value.trim()).filter(Boolean),
@@ -25,7 +30,7 @@ export default async function main(request: Request): Promise<Response> {
   if (!authorized(request)) return json({ error_code: 'UNAUTHORIZED', message: 'La ejecución programada no está autorizada.' }, 401)
   if (!BASE_URL || !ADMIN_API_KEY || !SCHEDULE_SECRET) return json({ error_code: 'BACKEND_UNAVAILABLE', message: 'La sincronización programada no está disponible.' }, 503)
 
-  const admin = createAdminClient({ baseUrl: BASE_URL, apiKey: ADMIN_API_KEY })
+  const admin = createAdminClient()
   const now = new Date().toISOString()
   const { data, error } = await admin.database.from('canvas_connections')
     .select('id, owner_id').in('status', ['connected', 'error']).lte('next_sync_at', now).order('next_sync_at', { ascending: true }).limit(20)
@@ -36,7 +41,7 @@ export default async function main(request: Request): Promise<Response> {
   for (const connection of (data ?? []) as Array<{ id: string; owner_id: string }>) {
     if (!PILOT_OWNER_IDS.has(connection.owner_id)) continue
     try {
-      const result = await fetch(`${BASE_URL}/functions/karenda-canvas-sync`, {
+      const result = await fetch(functionUrl('karenda-canvas-sync'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Karenda-Schedule-Secret': SCHEDULE_SECRET },
         body: JSON.stringify({ connectionId: connection.id }),

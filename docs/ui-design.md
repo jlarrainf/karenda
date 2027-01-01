@@ -8,15 +8,38 @@ documento y luego el código.
 ## Dirección
 
 Karenda es una herramienta de operación para estudiantes: debe sentirse como
-una mesa de estudio tranquila, clara y confiable. La interfaz prioriza la
-lectura rápida de fechas, acciones y estados por sobre la ornamentación. El
-modo visual es claro y restringido: superficies casi blancas con un matiz verde
-neutro, texto oscuro y un solo acento verde petróleo.
+abrir el cuaderno propio y saber de inmediato qué toca hoy. La interfaz
+prioriza la lectura rápida de fechas, acciones y estados por sobre la
+ornamentación.
 
-La identidad se expresa en la precisión de la jerarquía, el ritmo de espacios y
-el uso intencional de los colores de datos. Los colores de las asignaturas deben
-resaltar dentro de una base neutra, como en un calendario de productividad, sin
-convertir la aplicación en una superficie saturada.
+La identidad nace del icono de la aplicación: un calendario de tapa verde
+petróleo, páginas claras y casillas cuadradas de esquinas redondeadas.
+
+- **Tapa y páginas.** La navegación de escritorio es la tapa oscura del
+  cuaderno; todo el trabajo ocurre sobre páginas claras.
+- **La casilla.** El cuadrado redondeado del icono es el elemento propio de
+  Karenda. Marca el día de hoy, el día elegido, la casilla de completar, la
+  ficha de cada asignatura y las celdas del historial. No se usa como adorno:
+  donde hay una casilla, hay un día o algo que se puede marcar.
+- **El número manda.** En Agenda, Hábitos y el acceso, el número del día es el
+  elemento más grande y guía la lectura.
+- **El color es de los datos.** La base es neutra y verde. Los colores vivos
+  pertenecen a las asignaturas y grupos de la persona. Un único acento cálido,
+  `now`, se reserva para la hora actual y lo que está ocurriendo.
+
+El modo visual es claro. La aplicación evita tarjetas dentro de tarjetas,
+encabezados repetidos, etiquetas en mayúsculas sobre los títulos y textos de
+ayuda que expliquen lo evidente.
+
+Principios de flujo que toda pantalla debe cumplir:
+
+1. El contenido principal comienza en la primera pantalla visible; las ayudas y
+   configuraciones no lo empujan hacia abajo.
+2. Crear, editar y ver el detalle ocurre en una hoja lateral que conserva el
+   lugar donde estaba la persona; en móvil sube desde abajo.
+3. La acción frecuente está a un toque; las ocasionales viven en un menú `⋯`.
+4. Cada dato se dice una vez. Un estado que se ve por defecto (`Pendiente`) no
+   se repite en cada fila; se destaca lo que cambia (`Completado`, `Vencida`).
 
 Esta dirección aplica el modo **Operate** y el flujo de Impeccable: definir la
 tarea y sus estados antes de elegir la forma, construir con un vocabulario
@@ -103,145 +126,130 @@ hexadecimales concretos.
 
 | Token | Valor | Uso |
 | --- | --- | --- |
-| `canvas` | `#F5F6F2` | Fondo general de la aplicación |
-| `surface` | `#FFFFFF` | Formularios, paneles y contenido elevado |
-| `surface-subtle` | `#EDF1ED` | Sidebar, barras auxiliares y estados seleccionados suaves |
-| `surface-strong` | `#E2E9E4` | Hover, separadores activos y controles secundarios |
-| `ink` | `#1B2522` | Títulos, acciones principales y texto de alta prioridad |
-| `ink-muted` | `#5E6B65` | Texto secundario, ayuda y metadatos |
-| `ink-subtle` | `#7A8780` | Texto auxiliar; nunca para información esencial |
-| `border` | `#D7E0DA` | Bordes y divisores por defecto |
-| `border-strong` | `#B7C7BD` | Bordes activos y controles con mayor énfasis |
-| `brand` | `#2F625A` | Acción primaria, navegación activa y foco de marca |
+| `canvas` | `#F1F5F3` | Fondo general de la aplicación |
+| `surface` | `#FFFFFF` | Páginas, paneles, hojas y campos |
+| `surface-subtle` | `#ECF1EF` | Selectores, fondos auxiliares y hover suave |
+| `surface-strong` | `#E0E8E4` | Hover de controles silenciosos y pistas de progreso |
+| `cover` | `#1D3E39` | Tapa: barra lateral de escritorio y panel de acceso |
+| `cover-ink` | `#E3EEEA` | Texto sobre la tapa |
+| `cover-muted` | `#A3BDB6` | Texto secundario sobre la tapa |
+| `ink` | `#14231F` | Títulos y texto de alta prioridad |
+| `ink-muted` | `#54635D` | Texto secundario, ayuda y metadatos |
+| `ink-subtle` | `#6A7872` | Texto auxiliar; nunca para información esencial |
+| `border` | `#DAE2DE` | Bordes y divisores por defecto |
+| `border-strong` | `#B8C7C0` | Bordes de controles y casillas sin marcar |
+| `brand` | `#2F625A` | Acción primaria, selección y hoy |
 | `brand-strong` | `#234B45` | Hover y pressed de la acción primaria |
-| `brand-soft` | `#E0EEEA` | Fondo de selección, información y foco suave |
+| `brand-soft` | `#DFEEE9` | Fondo de selección, información y foco suave |
+| `now` | `#C2431F` | Hora actual y evento en curso; ningún otro uso |
 | `focus` | `#16766A` | Anillo de foco visible |
-| `danger` | `#A63F3F` | Eliminación y errores |
-| `danger-soft` | `#F8E8E6` | Fondo de errores y acciones destructivas |
-| `success` | `#28704E` | Confirmaciones y estado completado |
-| `success-soft` | `#E5F1E8` | Fondo de confirmaciones |
-| `warning` | `#8A5A20` | Advertencias que requieren atención |
-| `warning-soft` | `#FAF0DC` | Fondo de advertencias |
+| `danger` / `danger-soft` | `#A63F3F` / `#F8E8E6` | Eliminación, errores y vencimientos |
+| `success` / `success-soft` | `#28704E` / `#E5F1E8` | Confirmaciones y estado completado |
+| `warning` / `warning-soft` | `#8A5A20` / `#FAF0DC` | Advertencias que requieren atención |
 
-Los valores son deliberadamente tintados, no negro o blanco puros. El acento
-`brand` no se usa como decoración general: identifica la acción primaria, la
-selección actual y el foco. `danger`, `success` y `warning` siempre se
-acompañan de texto o un icono accesible.
+El texto cumple contraste AA sobre su fondo previsto, incluido `ink-subtle`
+sobre `surface`. `danger`, `success`, `warning` y `now` siempre se acompañan de
+texto o un icono accesible.
 
-Los eventos académicos reciben el `color` hexadecimal de su asignatura. Los
-eventos personales reciben el color del grupo o un tono neutro. El color se
-usa en una marca, fondo tenue o borde de evento, nunca como único portador del
-estado.
+Los eventos académicos reciben el `color` de su asignatura y los personales el
+de su grupo o un tono neutro. En el calendario ese color se usa como fondo tenue
+(mezclado con `surface`) y como marca sólida pequeña; el texto del evento es
+siempre `ink`. Así cualquier color elegido por la persona conserva la lectura.
 
 ### Tipografía
 
-Se usará una sola familia sans para que la aplicación se sienta como una
-herramienta consistente y no como una página promocional:
-
-```text
-"Avenir Next", "Segoe UI", ui-sans-serif, system-ui, sans-serif
-```
-
-La escala fija de producto es:
+Se usa una sola familia, **Rubik** variable, servida desde la propia
+aplicación (web y APK). Sus esquinas suavizadas repiten la geometría del icono y
+sus números se distinguen bien a 12 px. El respaldo es
+`"Segoe UI", ui-sans-serif, system-ui, sans-serif`.
 
 | Rol | Tamaño | Peso | Uso |
 | --- | --- | --- | --- |
-| `text-xs` | `0.75rem` | 500 | Metadatos y etiquetas auxiliares |
-| `text-sm` | `0.875rem` | 500 | Controles y navegación |
-| `text-base` | `1rem` | 400 | Texto principal y campos |
-| `text-lg` | `1.125rem` | 600 | Títulos de tarjetas o paneles |
-| `text-2xl` | `1.5rem` | 700 | Títulos de página |
-| `text-3xl` | `1.875rem` | 700 | Encabezados de superficie |
+| Número de día | `2.25rem` | 500 | Agenda, acceso y selección de día |
+| Título de página | `1.625rem` | 600 | Un solo `h1` por pantalla |
+| Título de hoja o panel | `1.125rem`–`1.25rem` | 600 | Formularios, detalle y paneles |
+| Texto y controles | `0.875rem`–`0.9375rem` | 400–500 | Contenido, campos y navegación |
+| Metadatos | `0.75rem`–`0.8125rem` | 400–500 | Horas, relaciones y ayuda |
 
-Los encabezados deben usar `text-wrap: balance` cuando corresponda. El texto
-prolongado mantiene una medida aproximada de 65–75 caracteres por línea; las
-tablas, calendarios y listas pueden ser más densos cuando la tarea lo exige.
+Las etiquetas se escriben en minúscula normal, no en mayúsculas espaciadas. Las
+fechas respetan el español: `miércoles 18 de noviembre`, sin mayúsculas en días
+ni meses; solo se eleva la primera letra cuando la fecha inicia un título. Los
+números en columnas usan cifras tabulares.
 
-### Espaciado, bordes Y Elevación
+### Espaciado, Bordes Y Elevación
 
 - La escala de trabajo es `4`, `8`, `12`, `16`, `24`, `32` y `48px`.
 - Los controles táctiles tienen una altura mínima de `44px`.
-- Los controles usan radio de `8px`; las tarjetas y paneles usan `12px`.
-- Las pills se reservan para estados pequeños, no para cada botón o contenedor.
-- La profundidad se obtiene con superficie y borde de `1px`; no hay sombras por
-  defecto ni tarjetas anidadas.
-- Una sombra suave solo puede señalar un overlay o un elemento realmente
-  elevado, nunca reemplazar la jerarquía de contenido.
+- Radios: casilla `7px`, control `10px`, panel `16px`.
+- La profundidad se obtiene con superficie y borde de `1px`; no hay tarjetas
+  anidadas. Solo hojas, menús y avisos flotantes usan sombra.
 
 ## Estructura Del Layout
 
 ### Escritorio
 
-Desde `lg` (`1024px`) la aplicación usa un layout de dos regiones:
+Desde `lg` (`1024px`) la aplicación usa dos regiones:
 
-- Un sidebar persistente de aproximadamente `248px` con la marca y una
-  navegación jerárquica. `Calendario`, `Hábitos` y `Notas` son los tres accesos principales
-  y deben verse como un bloque destacado; `Asignaturas`, `Grupos personales` y
-  `Dispositivos` viven en secciones secundarias de administración.
-- Un área principal flexible con encabezado contextual, contenido y estados de
-  carga/error/ vacío.
-- El contenido mantiene gutters de `24px` a `32px` y puede crecer hasta
-  `1440px` sin forzar líneas demasiado largas.
-- El sidebar usa `surface-subtle`, mientras el contenido usa `canvas`; los
-  paneles funcionales usan `surface`.
-- La navegación activa se distingue por fondo `brand-soft`, texto `brand` y
-  `aria-current`, no únicamente por color.
+- Una barra lateral `cover` de `240px`, fija a la altura de la ventana, con la
+  marca, las tres áreas principales (`Calendario`, `Hábitos`, `Notas`) y dos
+  grupos secundarios: `Organización` (Asignaturas, Grupos personales) y
+  `Conexiones` (Asistentes, Dispositivos, Canvas). La cuenta y `Cerrar sesión`
+  quedan siempre visibles al pie.
+- El área de trabajo sobre `canvas`, con gutters de `32px` y ancho máximo de
+  `1440px`. No hay una segunda barra superior: el `h1` de cada pantalla es el
+  único título y comparte fila con sus acciones.
 
-El encabezado principal debe mostrar el nombre de la superficie y las acciones
-de mayor frecuencia. La navegación no se oculta detrás de un menú en una
-pantalla amplia. El cambio entre `Calendario`, `Hábitos` y `Notas` debe requerir un solo
-clic desde cualquier superficie protegida.
+La ruta activa se distingue por fondo, texto y `aria-current`, no solo por
+color. Cambiar entre las tres áreas principales requiere un solo clic.
 
 ### Móvil Y Tablet
 
-Por debajo de `lg`, el sidebar se reemplaza por un encabezado compacto con botón
-de menú hamburguesa. El botón abre un cajón lateral mediante un elemento
-semántico de diálogo o un patrón equivalente:
+Por debajo de `lg` la navegación pasa a una barra inferior fija, al alcance del
+pulgar, con `Calendario`, `Hábitos`, `Notas` y `Más`:
 
-- El cajón tiene fondo `surface`, overlay de `canvas` con transparencia y ancho
-  limitado para no ocultar toda la pantalla.
-- Se puede cerrar con Escape, botón explícito y selección de una ruta.
-- El foco permanece dentro del cajón mientras está abierto y vuelve al botón al
-  cerrarlo.
-- El contenido principal no se desplaza horizontalmente y respeta el área
-  segura inferior del dispositivo.
-- Debajo del encabezado se mantiene una navegación compacta y visible con
-  `Calendario`, `Hábitos` y `Notas`, para que las tres tareas centrales no dependan de abrir
-  el cajón. El cajón muestra únicamente el resto de las rutas organizadas por
-  secciones, sin repetir esas tres áreas principales.
-- El cajón comienza debajo del área segura superior y conserva un fondo sólido
-  en la franja de la barra de estado para que el contenido no se vea por detrás.
-- En móvil se priorizan navegación, fecha, búsqueda y acción primaria; los
-  filtros secundarios pueden abrirse en un panel accesible.
+- La barra respeta el área segura inferior y ningún contenido queda oculto
+  detrás de ella.
+- `Más` abre una hoja inferior con Organización, Conexiones y la cuenta. Las
+  tres áreas principales nunca dependen de abrirla.
+- No hay encabezado superior fijo: la pantalla comienza con su título y
+  acciones. La franja de la barra de estado conserva un fondo sólido.
+- Las hojas se cierran con Escape, con su botón y al elegir un destino. El foco
+  queda dentro mientras están abiertas y vuelve al control que las abrió.
+- El contenido no se desplaza horizontalmente desde `320px`.
 
-No se usará una barra inferior para duplicar toda la navegación: el modelo de
-datos crecerá con asignaturas, grupos, eventos, hábitos y notas. La navegación compacta
-superior solo expone las tres superficies principales y el cajón mantiene la
-jerarquía completa en un espacio pequeño.
+### Hojas
+
+La hoja es el contenedor único para crear, editar, filtrar y ver detalles.
+
+- En escritorio entra por la derecha, ocupa toda la altura y mide `30rem`; en
+  móvil sube desde abajo hasta un máximo de `92%` de la altura.
+- Su encabezado muestra el título y `Cerrar`; las acciones de un formulario
+  quedan fijas al pie para no obligar a desplazarse.
+- Un formulario no se cierra al tocar fuera, para no perder lo escrito; un
+  detalle sí.
+- Se implementa con `<dialog>` nativo, por lo que el resto de la página queda
+  inerte y Escape o el gesto Atrás la cierran primero.
 
 ### Android Empaquetado Con Capacitor
 
 La primera aplicación Android reutilizará la interfaz React compilada dentro de
 un runtime de Capacitor. El APK no abrirá la web publicada como una página
-remota: cargará los assets incluidos en el paquete y usará InsForge como fuente
-de datos.
+remota: cargará los assets incluidos en el paquete y usará el backend de Karenda como
+fuente de datos.
 
-- El layout móvil existente se mantiene como base; no se añadirá una segunda
-  barra inferior mientras las tres áreas principales ya sean accesibles desde
-  el encabezado compacto.
+- El APK usa el mismo layout móvil: barra inferior con las tres áreas
+  principales y `Más`, y hojas para crear, editar y ver detalles.
 - La aplicación respetará las barras de estado y navegación mediante el área
   segura inferior y superior. Se usará la variable corregida que inyecta
   Capacitor (`--safe-area-inset-*`) con `env(safe-area-inset-*)` como respaldo,
   porque algunas versiones de WebView reportan cero en el valor estándar.
   Ningún contenido esencial quedará debajo de un recorte, teclado o barra del
   sistema.
-- En el desplazamiento vertical, el encabezado compacto seguirá el gesto con una
-  transición continua: se desplazará progresivamente al avanzar hacia abajo y
-  volverá progresivamente al retroceder hacia arriba, sin saltos entre estados.
-  La zona de la barra de estado conservará siempre un fondo sólido del lienzo
-  para que el contenido no se vea detrás de la hora ni de los iconos del sistema.
-  Con `prefers-reduced-motion` se desactivará la transición animada.
-- El botón Atrás cerrará primero un diálogo, panel de filtros o cajón abierto;
+- No hay encabezado que se desplace ni se oculte: el título forma parte del
+  contenido. La zona de la barra de estado conserva siempre un fondo sólido del
+  lienzo para que el contenido no se vea detrás de la hora ni de los iconos del
+  sistema.
+- El botón Atrás cerrará primero una confirmación, menú u hoja abierta;
   después volverá a la ruta anterior. No se duplicarán controles nativos y web
   para la misma acción.
 - Mientras no exista conexión se mostrará un aviso persistente y discreto en
@@ -272,324 +280,332 @@ de datos.
 - `Hábitos` es la entrada principal para registrar el día, revisar el historial,
   consultar estadísticas y gestionar tareas recurrentes.
 - `Notas` es la entrada principal para leer y administrar apuntes Markdown.
-- `Asignaturas` y `Grupos personales` son destinos de organización del
-  calendario y se presentan como administración secundaria.
-- `Dispositivos` es una conexión adicional con KOReader y no debe competir
-  visualmente con las tres tareas centrales.
-- El estado activo usa `brand-soft`, texto `brand` y `aria-current`; la
-  proximidad y el tamaño del bloque también comunican la prioridad, no solo el
-  color.
+- `Asignaturas` y `Grupos personales` organizan el calendario.
+- `Asistentes`, `Dispositivos` y `Canvas` son conexiones y no compiten con las
+  tareas centrales. `Asistentes` reúne las conexiones MCP, como Claude; el
+  nombre técnico aparece en la descripción de la pantalla.
+- La posición y el tamaño del bloque comunican la prioridad, no solo el color.
 
 ## Componentes Base
 
 ### Botones
 
-- **Primario:** fondo `brand`, texto `surface`, altura mínima `44px`, radio de
-  `8px`. En hover usa `brand-strong`; en disabled baja contraste y cursor.
-- **Secundario:** fondo `surface`, borde `border-strong`, texto `brand`; en hover
-  usa `brand-soft`.
-- **Silencioso:** sin relleno, texto `ink-muted`; en hover usa `surface-strong`.
-- **Destructivo:** usa `danger` y `danger-soft`, requiere confirmación para
-  eliminar datos.
-- Todos tienen estado hover, focus-visible, active, disabled y loading. El
-  foco usa un anillo de `focus` con separación visible.
+- **Primario:** fondo `brand`, texto `surface`. Uno por pantalla u hoja.
+- **Secundario:** fondo `surface`, borde `border-strong`, texto `ink`.
+- **Silencioso:** sin relleno, texto `ink-muted`.
+- **Destructivo:** `danger`; siempre requiere confirmación.
+- **De icono:** casilla de `44px` con nombre accesible y texto emergente. Solo
+  para acciones conocidas: anterior, siguiente, cerrar, filtros y `⋯`.
+- Todos tienen estado hover, focus-visible, active, disabled y loading.
 - Las etiquetas nombran la acción concreta, por ejemplo `Guardar asignatura`,
   `Crear evento` o `Cerrar sesión`.
 
+### Casilla
+
+- Cuadrado redondeado de `24px` visible dentro de un área táctil de `44px`. Sin
+  marcar muestra borde `border-strong`; marcada usa el color del dato o `brand`
+  con un visto.
+- Es un botón con nombre que dice qué ocurrirá, por ejemplo `Marcar Control 2
+  como completado`, y `aria-pressed`.
+
+### Selector Segmentado
+
+- Agrupa de dos a cuatro opciones excluyentes en una sola pista
+  `surface-subtle`; la opción activa es una pieza `surface` con texto `ink` y
+  `aria-pressed` o `aria-current`. Reemplaza las filas de botones grandes para
+  vistas, periodos y tipo de evento.
+
+### Menú De Acciones
+
+- El botón `⋯` abre un menú con las acciones ocasionales de una fila. Se recorre
+  con flechas, se cierra con Escape o al tocar fuera y devuelve el foco. La
+  acción destructiva va al final y en `danger`.
+
+### Avisos
+
+- Un aviso en línea usa el tono (`danger`, `success`, `warning`, `info`), texto
+  en español y `aria-live`. Si hay una acción posible, la ofrece al lado.
+
 ### Inputs
 
-- Altura mínima de `44px`, fondo `surface`, borde `border` y radio de `8px`.
+- Altura mínima de `44px`, fondo `surface`, borde `border-strong` y radio de
+  control. En móvil el texto mide `16px` para que el teléfono no acerque la
+  pantalla al enfocar.
 - Cada campo tiene una etiqueta visible, `name`, `autocomplete` apropiado y
-  texto de ayuda cuando la decisión no es obvia.
-- Focus-visible cambia el borde a `focus` y muestra anillo; no se elimina el
-  outline sin reemplazo.
-- Los errores aparecen junto al campo, en español, y se anuncian con una
-  región `aria-live` cuando son resultado de una acción.
-- Los campos deshabilitados conservan legibilidad y explican por qué no están
-  disponibles cuando sea necesario.
+  texto de ayuda solo cuando la decisión no es obvia.
+- Focus-visible cambia el borde a `focus` y muestra anillo.
+- Los errores aparecen junto al campo, en español, y se anuncian.
+- El color se elige entre muestras preparadas, legibles y distintas entre sí, o
+  con un color personalizado. Nunca se muestra el código hexadecimal como dato.
 
 ### Autenticación Y Verificación
 
-- Registro e inicio de sesión comparten una superficie clara, una acción primaria
-  y un enlace visible para cambiar de flujo.
-- Si InsForge exige verificación, el estado posterior al registro muestra el
-  correo destino, un campo de código de seis dígitos y la acción `Verificar correo`;
-  el estado de error permanece junto al campo o a la operación.
-- La pantalla de verificación conserva la opción `Ir a iniciar sesión`, pero no
-  presenta la cuenta como activa hasta recibir una respuesta válida de InsForge.
+- En escritorio la tapa muestra la fecha real de hoy con el número del día como
+  protagonista: es la misma página que la persona verá al entrar. En móvil esa
+  fecha se reduce a una línea junto a la marca.
+- El formulario va directo sobre la página, sin una tarjeta adicional, con una
+  acción primaria.
+- El enlace para crear una cuenta solo se ofrece cuando el registro está abierto
+  (`VITE_SIGNUP_ENABLED=true`). Con el registro cerrado, `/register` lo explica
+  y conduce al inicio de sesión.
+- Si el backend exige verificación, el estado posterior al registro muestra el
+  correo destino, un campo de código de seis dígitos y `Verificar correo`.
+- La cuenta no se presenta como activa hasta recibir una respuesta válida.
 
-### Tarjetas Y Paneles
+### Listas Y Paneles
 
-- Una tarjeta agrupa contenido relacionado, no cada elemento individual.
-- Usa `surface`, borde `border`, radio `12px` y padding de `16px` o `24px`.
-- No se anidan tarjetas; la jerarquía se expresa con espacios, encabezados y
-  divisores.
-- Las listas vacías enseñan la siguiente acción, por ejemplo `Crea tu primera
-  asignatura`, en lugar de mostrar un panel sin contexto.
-- Los estados de carga usan skeletons o una descripción visible; nunca una
-  pantalla vacía sin explicación.
+- Un panel agrupa contenido relacionado, no cada elemento individual: usa
+  `surface`, borde `border` y radio de panel.
+- Las filas se separan con divisores; la jerarquía se expresa con espacio y
+  tamaño, no con cajas dentro de cajas.
+- Las listas vacías enseñan la siguiente acción.
+- La carga usa esqueletos con la forma del contenido; nunca una pantalla vacía.
+
+### Calendario
+
+- La cabecera tiene dos filas. La primera responde dónde estoy: el periodo como
+  título (`Noviembre 2026`), anterior, siguiente y `Hoy`, y a la derecha
+  `Nuevo evento` y `Agregar con IA`. La segunda responde qué veo: el selector
+  `Mes`/`Semana`/`Día`/`Agenda`, la búsqueda y `Filtros`.
+- En móvil el periodo, los filtros y la creación comparten la primera fila, y la
+  segunda contiene `Hoy` y el selector; la búsqueda vive dentro de `Filtros`.
+- En escritorio el calendario ocupa el alto restante de la ventana, de modo que
+  el mes completo se ve sin desplazar la página. Semana y Día desplazan solo su
+  cuadrícula y se abren a las 7:00, con una línea `now` en la hora actual.
+- Tocar un día libre abre el formulario con esa fecha; en Semana y Día también
+  con la hora, y arrastrar propone inicio y término. El número del día lleva a
+  la vista Día.
+- Cada evento muestra hora y título. El estado completado usa visto, texto
+  tachado y tono atenuado. El texto `Pendiente` o `Completado` forma parte del
+  nombre accesible y del texto emergente; en las celdas no se escribe para
+  dejar espacio al título. Agenda y el detalle sí lo muestran.
+- Los hábitos y tareas recurrentes se ven más discretos que los eventos: solo
+  contorno, siempre después de ellos y con su origen en el nombre accesible. Al
+  filtrar por tipo, asignatura, grupo o estado se ocultan, porque no pertenecen
+  a esas categorías; la búsqueda de texto sí los considera.
+- En móvil la vista Mes muestra una marca de color por evento, no texto cortado.
+  El día elegido se resalta con la casilla y sus eventos se listan debajo.
+- `Sincronizar Canvas` aparece como acción secundaria solo con una conexión
+  utilizable y anuncia su resultado.
 
 ### Formularios De Eventos
 
-- Los formularios de eventos se presentan en un panel `surface` con una sola
-  columna de lectura y grupos de fecha/hora en dos columnas desde `sm`.
-- La cabecera ofrece una única acción `Nuevo evento`; el tipo se elige dentro
-  del formulario mediante un selector visible `Académico`/`Personal`. La
-  acción `Agregar con IA` permanece separada como flujo asistido.
-- El orden de captura es título, relación con asignatura o grupo, inicio, modo
-  de todo el día, término, plazo de atraso académico, estado, lugar y
-  descripción.
+- El formulario se abre en una hoja. El orden sigue cómo se piensa un
+  compromiso: tipo, título, asignatura o grupo, cuándo, dónde y detalles.
+- El tipo es un selector segmentado `Académico`/`Personal`; cambiarlo conserva
+  lo escrito. Si no hay asignaturas, se parte en `Personal`.
+- La cabecera ofrece una única acción `Nuevo evento`. La fecha llega propuesta:
+  la del día tocado o la de hoy.
+- `Todo el día` es un interruptor y oculta las horas. Inicio y término se
+  alinean en filas de fecha y hora. Si se indica hora de término sin fecha, se
+  usa la fecha de inicio.
+- `Más opciones` reúne lo ocasional: tipo de actividad, entrega atrasada y
+  estado. Se abre sola al editar un evento que ya usa alguna de ellas o cuando
+  contiene un error.
 - Solo en eventos académicos se ofrece `Permitir entrega atrasada`. Al
   activarlo aparecen `Días corridos de atraso` (obligatorio, entero positivo) y
   `Condición o descuento por atraso` (opcional). En eventos personales estos
   valores no se muestran y se guardan como nulos.
-- El detalle conserva la fecha programada original y añade `Fecha límite con
-  atraso` calculada desde el término programado, junto con la descripción del
-  descuento cuando exista. La ayuda deja claro que son días corridos y que la
-  hora local del evento se conserva cuando tiene horario.
-- Los controles adicionales siguen la columna de lectura del formulario, se
-  apilan en móvil, tienen etiquetas visibles y muestran los errores junto al
-  campo correspondiente; la selección no depende solo del color.
-- La etiqueta de cada campo es visible. Los campos obligatorios se identifican
-  con texto y no únicamente con color; los errores se muestran junto al campo
-  que puede corregirse.
-- `Pendiente` y `Completado` se muestran como texto en el selector y en cada
-  evento del calendario. El color de asignatura o grupo aporta contexto, pero no
-  comunica por sí solo el estado.
-- El modo de todo el día conserva fechas locales y oculta los controles de hora
-  mientras está activo. La acción primaria usa `Guardar evento` y la secundaria
-  `Cancelar`; durante el guardado ambas respetan el estado disabled/loading.
+- La etiqueta de cada campo es visible y los errores se muestran junto al campo
+  que puede corregirse; el primero recibe el foco.
+- La acción primaria usa `Guardar evento` y la secundaria `Cancelar`, fijas al
+  pie de la hoja.
 
 ### Creación Asistida Con IA
 
-- El panel `Agregar eventos con IA` aparece inmediatamente debajo de las
-  acciones de creación y antes de la agenda cuando está activo; conserva su
-  panel accesible y no obliga a buscarlo junto al calendario.
-- El panel ofrece un control persistente `Creación rápida`/`Creación guiada`.
-  Rápida queda activa por defecto; Guiada muestra una sola pregunta de relación
-  por pantalla con progreso `Pregunta N de M`, opciones de catálogo, propuesta
-  de creación y `Otro` con campo de texto.
-- Las preguntas guiadas se presentan dentro del mismo panel con semántica de
-  diálogo accesible, botones táctiles, foco visible y una acción clara para
-  avanzar o cancelar. Las respuestas no se muestran como conversación abierta.
+- `Agregar con IA` abre una hoja con el mismo lugar y tamaño que el formulario
+  manual.
+- El panel ofrece un control persistente `Rápida`/`Guiada`. Rápida queda activa
+  por defecto; Guiada muestra una sola pregunta de relación por pantalla con
+  progreso `Pregunta N de M`, opciones de catálogo, propuesta de creación y
+  `Otro` con campo de texto.
+- Las preguntas guiadas tienen semántica de diálogo accesible, botones táctiles,
+  foco visible y una acción clara para avanzar o cancelar. Las respuestas no se
+  muestran como conversación abierta.
 - Cuando la IA no identifica una asignatura o grupo, el borrador muestra el
   nombre sugerido y permite elegir un registro existente, cambiarlo mediante
-  `Otro` o confirmar la creación durante el guardado. La creación de registros
-  se comunica como propuesta hasta la confirmación explícita.
+  `Otro` o confirmar la creación durante el guardado.
 - El contrato de preguntas no dependerá de componentes web: cada opción tendrá
   identificador estable y etiqueta en español, y las respuestas conservarán
   `question_id`, `option_id`, `other_text` y `no_preference` para Android.
-- El encabezado del calendario añade una acción secundaria `Agregar con IA`,
-  ubicada junto a las acciones de creación manual. La acción abre el mismo
-  espacio lateral de trabajo y no desplaza ni oculta el calendario en
-  escritorio; en móvil se apila como panel accesible.
-- El panel comienza con un `textarea` etiquetado `Describe tus eventos`, una
-  ayuda breve con un ejemplo de varios eventos y una nota visible: `La
-  descripción se procesa de forma temporal para preparar borradores; revisa
-  todo antes de guardar.` No se muestra ningún nombre técnico de modelo ni
-  secreto.
-- El estado de carga conserva el prompt, deshabilita cancelar accidentalmente
-  la operación primaria y anuncia `Preparando borradores…` mediante
-  `aria-live`. Los estados de error explican la acción siguiente en español y
-  no muestran respuestas crudas del proveedor.
-- La respuesta se presenta como una lista escaneable de borradores, no como un
-  chat. Cada fila muestra título, tipo, relación, fecha u horario, estado y una
-  advertencia textual cuando tiene indicadores `review_flags`. El color de la
-  relación es solo un acento, nunca el único indicador.
-- Cuando la IA no encuentra un grupo personal adecuado, la fila muestra
-  `Se propondrá crear el grupo «…» al guardar` como una propuesta revisable.
-  Una nota de conjunto enumera los grupos nuevos sin crear ninguno durante la
-  generación; si la persona continúa, el segundo paso `Confirmar y guardar`
-  deja clara esa creación.
-- Cada borrador ofrece `Editar` para reutilizar el formulario de evento y
-  `Quitar` para eliminarlo de la vista previa. La acción global `Guardar
-  eventos` indica la cantidad y permanece deshabilitada si no quedan
-  borradores o si alguno no cumple las validaciones. Si hay grupos nuevos, la
-  primera pulsación cambia a `Confirmar y guardar`.
-- El guardado requiere confirmación explícita después de la revisión. Un éxito
-  muestra cuántos eventos se agregaron; un resultado parcial mantiene visibles
-  los borradores pendientes y explica que algunos ya fueron guardados.
+- El panel comienza con un `textarea` etiquetado `Describe tus eventos`, un
+  ejemplo y la nota `La descripción se procesa de forma temporal para preparar
+  borradores; revisa todo antes de guardar.` No se muestra ningún nombre técnico
+  de modelo ni secreto.
+- El estado de carga conserva el prompt, evita cancelar accidentalmente y
+  anuncia `Preparando borradores…`. Los errores explican la acción siguiente en
+  español y no muestran respuestas crudas del proveedor.
+- La respuesta es una lista escaneable de borradores, no un chat. Cada fila
+  muestra título, tipo, relación, fecha u horario, estado y una advertencia
+  textual cuando tiene indicadores `review_flags`.
+- Cada borrador ofrece `Editar` y `Quitar`. La acción global `Guardar eventos`
+  indica la cantidad y permanece deshabilitada si alguno no cumple las
+  validaciones. Si hay grupos o asignaturas nuevas, la primera pulsación es
+  `Confirmar y guardar` y enumera lo que se creará.
+- Un resultado parcial mantiene visibles los borradores pendientes y explica
+  que algunos ya fueron guardados.
 - Estados obligatorios: panel inicial, prompt vacío, carga, respuesta vacía,
   borradores con revisión, propuesta de grupo nuevo, confirmación de creación,
   edición de borrador, guardado, éxito total, éxito parcial, error de sesión,
   error de catálogo y error del servicio IA.
-- `critique`: la superficie evita la metáfora de conversación y prioriza la
-  verificación concreta de fechas y relaciones. `audit`: conserva foco de
-  teclado, objetivos táctiles mínimos de `44px`, textos de acción explícitos y
-  contraste de `brand`/`surface`. `polish`: usa los paneles y tokens existentes,
-  sin gradientes, badges decorativos ni iconos emoji.
 
 ### Detalle De Evento
 
-- El clic sobre un evento abre un panel lateral en escritorio y un panel apilado
-  en móvil. El panel conserva el calendario visible y ofrece `Cerrar` explícito.
-- El detalle muestra tipo, título, relación, fecha u horario, estado, lugar y
-  descripción cuando existen. `Pendiente` y `Completado` siempre se muestran
-  como texto.
-- Las acciones se agrupan al final del panel: `Marcar como ...`, `Editar evento`
-  y `Eliminar evento`. Eliminar abre una confirmación accesible y no debe
-  presentar éxito hasta recibir respuesta válida de InsForge.
+- Se abre en una hoja; el calendario conserva su posición. Muestra el título
+  como protagonista, la relación con su color y filas con icono para cuándo,
+  dónde, tipo, atraso, estado, descripción y procedencia. Solo aparecen las
+  filas con contenido.
+- El detalle conserva la fecha programada original y añade `Fecha límite con
+  atraso` calculada desde el término programado, junto con la descripción del
+  descuento cuando exista.
+- `Marcar como completado` es la acción principal; `Editar evento` la
+  secundaria; `Eliminar evento` queda separada y pide confirmación. No se
+  presenta éxito hasta recibir una respuesta válida del backend.
 
 ### Agenda, Búsqueda Y Filtros
 
-- La Agenda usa una lista de lectura rápida agrupada por fecha. Cada grupo tiene
-  un encabezado de fecha, y cada fila muestra título, horario o `Todo el día`,
-  relación, color y estado textual.
-- La Agenda comienza en la fecha local actual y no muestra controles de
-  desplazamiento propios; la navegación temporal permanece disponible en las
-  vistas de calendario que la necesitan.
-- Los botones nativos del toolbar de FullCalendar usan texto e iconos oscuros
-  en estado normal y deshabilitado; solo el estado activo usa texto claro sobre
-  el fondo de marca.
-- El título del periodo del toolbar se centra respecto del ancho completo del
-  calendario; en móvil ocupa una fila propia para no competir con los controles.
+- La Agenda es una sola línea de tiempo. Cada día es una página: a la izquierda
+  el número grande y el día de la semana; a la derecha sus eventos en orden y,
+  al final, los hábitos y tareas de ese día en una línea compacta.
+- El primer día es siempre hoy, resaltado con la casilla, aunque no tenga
+  eventos: en ese caso lo dice. Un cambio de mes se marca con su nombre.
+- Cada evento se puede completar desde su casilla sin abrirlo, y se abre al
+  tocar el resto de la fila. La fila muestra hora, título, relación con su color
+  y lugar. `Completado` se escribe; `Pendiente` es el estado por defecto y forma
+  parte del nombre accesible.
+- La Agenda no muestra controles de desplazamiento propios; la navegación
+  temporal permanece en las vistas que la necesitan. Los hábitos y tareas se
+  proyectan en sus primeros catorce días.
 - En eventos de todo el día, la fecha de término se muestra y se ocupa de forma
-  inclusiva, aunque el adaptador visual convierta internamente el límite para
-  respetar el contrato de rangos de FullCalendar.
-- La búsqueda permanece visible en escritorio junto al botón de filtros. En
-  móvil el botón abre un panel accesible que se puede cerrar explícitamente.
-- Los filtros se organizan por tipo, asignatura, grupo personal, estado y rango
+  inclusiva, aunque el adaptador visual convierta internamente el límite.
+- La búsqueda permanece visible en escritorio junto a `Filtros`. Los filtros se
+  abren en una hoja y se aplican de inmediato, con el calendario visible.
+- Los filtros se organizan por tipo, estado, asignatura, grupo personal y rango
   de fechas. Varias opciones dentro de una categoría se seleccionan con lógica
   OR; categorías distintas se combinan con lógica AND.
-- La barra de resultados muestra cuántos eventos coinciden y ofrece `Limpiar
-  filtros` cuando existe una búsqueda o filtro activo. Un resultado vacío explica
-  si no hay eventos o si conviene cambiar la búsqueda/filtros.
-- Búsqueda, filtros y Agenda comparten el mismo estado del calendario para que
-  Mes, Semana, Día y Agenda representen siempre el mismo conjunto visible.
+- Con una búsqueda o filtro activo se muestra cuántos eventos quedan visibles y
+  `Limpiar filtros`. Un resultado vacío explica si no hay eventos o si conviene
+  cambiar los filtros.
+- Búsqueda, filtros y Agenda comparten el mismo estado para que todas las vistas
+  representen el mismo conjunto.
 
 ### Notas Markdown
 
-- La pantalla se divide en navegación de filtros y espacio de lectura. La
-  navegación muestra primero `Todos los ramos`, después una opción por
-  asignatura y conserva `Grupos personales` como destinos independientes.
-  Mantiene el filtro seleccionado visible y explica cuando todavía no tiene
-  notas.
-- El espacio de trabajo abre con una lista de notas y un detalle de lectura
-  contiguo. La nota seleccionada se renderiza como Markdown seguro, incluyendo
-  fórmulas inline y de bloque; HTML y protocolos de enlace inseguros no se
-  ejecutan.
-- La lectura es la vista principal y no monta un editor automáticamente. Un
-  botón explícito `Configurar notas` abre las acciones `Nueva nota`, `Editar
-  nota` y `Eliminar nota`; solo desde ese modo aparece el editor. En móvil las
-  regiones se apilan y el detalle conserva prioridad visual sobre la
-  administración.
-- El editor conserva una columna de captura simple para título y Markdown, con
-  un cambio explícito entre `Editar` y `Vista previa`. La vista previa usa el
-  mismo ancho de lectura y no ejecuta HTML ni enlaces inseguros.
-- La lista distingue título y fecha de actualización. `Nueva nota`, `Editar`
-  y `Eliminar nota` tienen nombres explícitos; eliminar siempre requiere una
-  confirmación accesible.
-- Los estados visibles cubren destino sin selección, destino sin notas, carga,
-  guardado, guardado correcto, validación, error de InsForge y contenido vacío.
+- La pantalla se llama `Notas`. Su acción primaria es `Nueva nota`, disponible
+  siempre; no existe un modo de configuración previo.
+- Los destinos son una fila de fichas: `Todos los ramos`, cada asignatura, cada
+  grupo personal y `Hábitos`. En móvil la fila se desplaza dentro de su propio
+  espacio.
+- Debajo, la lista de notas y la lectura comparten un solo panel. En escritorio
+  la primera nota se abre sola para no mostrar un lector vacío; en móvil la
+  lista ocupa la pantalla y abrir una nota la reemplaza, con `Volver a la
+  lista`.
+- La lista muestra título, un extracto del contenido, destino y actualización.
+- La lectura es la vista principal, con una medida de 70 caracteres. `Editar` y
+  el menú `⋯` con `Eliminar nota` están junto al título.
+- El editor reemplaza la lectura en el mismo lugar. Al crear desde `Todos los
+  ramos` se elige el destino; desde un destino concreto llega propuesto. Ofrece
+  `Escribir` y `Vista previa`, y no ejecuta HTML ni enlaces inseguros.
+- Salir de una edición con cambios sin guardar pregunta antes de descartarlos.
+- Eliminar siempre requiere una confirmación accesible.
+- Los estados visibles cubren destino sin notas, carga, guardado, guardado
+  correcto, validación, error del backend y contenido vacío.
 
 ### Hábitos Y Tareas Recurrentes
 
-- Hábitos es una superficie principal, no una pantalla de administración.
-  Su encabezado muestra la fecha activa, Hoy, Nuevo hábito y el acceso a
-  Tareas recurrentes.
-- Las acciones principales del encabezado aparecen en el orden `Nuevo hábito`
-  y después `Agregar con IA`, para priorizar la creación manual y mantener la
-  misma jerarquía que Calendario.
-- La vista Hoy prioriza una lista compacta y accionable. Cada fila muestra
-  nombre, relación opcional, meta, progreso y estado textual. Las acciones de
-  alta frecuencia aparecen directamente: Completar, Registrar y Omitir.
-- El color del hábito es una ayuda de identificación, nunca el único indicador
-  de estado. Cada estado usa etiqueta, icono no ambiguo y texto accesible.
-- El formulario de alta usa revelación progresiva: primero nombre y relación,
-  luego medición y objetivo, después frecuencia, evaluación y opciones
-  avanzadas. Los presets de frecuencia aparecen antes de los controles
-  personalizados.
-- Una línea de resumen siempre explica la regla, por ejemplo Leer: 30 minutos
-  cada día o Ver una serie: 3 episodios por semana.
-- Las opciones de notas se presentan como una elección sencilla: ninguna,
-  nota general, notas diarias o ambas; no se mezcla el editor Markdown con el
-  registro rápido del hábito.
-- Historial usa una cuadrícula de fechas con celdas legibles y una leyenda
-  textual. La selección de una celda abre un panel pequeño para corregir el
-  registro, marcar Omitido o añadir una nota diaria.
-- Estadísticas ofrece un resumen por hábito y rango, con racha, cumplimiento,
-  total, promedio y tendencia según corresponda. No debe mezclar unidades
-  distintas en una única métrica engañosa.
-- Las tareas recurrentes viven en una pestaña separada de la superficie
-  Hábitos. Sus filas distinguen Pendiente, Vencida y Completada, y no muestran
-  indicadores de racha.
+- La cabecera muestra el título, `Nuevo hábito` y `Agregar con IA`, en ese
+  orden. Debajo, un selector segmentado: `Hoy`, `Historial`, `Estadísticas` y
+  `Tareas recurrentes`. En esta última la acción primaria es `Nueva tarea`.
+- En móvil las acciones de la cabecera son iconos con nombre accesible y la
+  última pestaña se abrevia `Tareas`, para que todo quepa sin desplazarse.
+- `Hoy` comienza con la semana como siete casillas de día, con anterior,
+  siguiente y `Hoy`. El día elegido usa la casilla rellena. Al lado, el avance
+  real: `2 de 3 completados` y su barra.
+- Al entrar o volver a `Hoy`, la superficie solicitará siempre la fecha local
+  actual y no reutilizará una selección histórica anterior.
+- Los hábitos del día forman una sola lista: primero lo pendiente y después lo
+  resuelto. Cada fila tiene la casilla de completar, con el borde del color del
+  hábito antes de marcarla, nombre, meta y relación con su nombre real.
+- Los hábitos sin nada programado ese día, pausados o archivados quedan en una
+  lista plegada, `Otros hábitos`, desde donde se pueden reanudar o editar.
+- Un hábito medible muestra su avance (`20 de 30 minutos`) con barra y un campo
+  para registrar. `Omitir` queda visible; Notas, Editar, Cambiar regla futura,
+  Pausar y Archivar viven en el menú `⋯`.
+- Volver a tocar una casilla completada quita ese registro. Es la corrección de
+  un toque equivocado y no pide confirmación.
+- El estado se escribe cuando aporta: `Parcial`, `Omitido`, `Incumplido` o
+  `Completado`. Usa etiqueta y casilla, nunca solo color.
+- El alta y la edición se abren en una hoja con los cinco pasos nombrados
+  (`Básico`, `Medición`, `Frecuencia`, `Evaluación`, `Opciones`), el resumen de
+  la regla siempre visible y validación por paso. Los presets de frecuencia
+  aparecen antes que los controles personalizados.
+- `Historial` muestra por hábito una cuadrícula de casillas, una por día, con el
+  número y un signo de estado, y una leyenda textual. Parte con los últimos 14
+  días, permite ver 28 y avanzar o retroceder por periodos. Tocar una casilla ofrece completar, omitir o quitar el registro. No
+  depende del desplazamiento horizontal.
+- `Estadísticas` muestra racha, mejor racha, cumplimiento, total y promedio por
+  hábito. Parte con el mes actual y permite elegir `Día`, `Mes` o `Año`. No mezcla unidades. La coordinación con KOReader queda después de
+  los resultados, plegada.
+- Las tareas recurrentes se completan con la misma casilla. Cada fila muestra la
+  regla y la próxima fecha; `Vencida` se destaca. Reprogramar, Editar, Cambiar
+  regla futura, Pausar y Archivar viven en el menú. Su historial queda plegado. No
+  muestran rachas.
 - Editar una tarea modifica sus datos y su próxima ocurrencia; `Cambiar regla
   futura` abre un flujo separado con fecha efectiva y conserva la regla y el
   historial anteriores.
-- Pausar y archivar son acciones reversibles y deben explicar que el historial
-  se conserva. Una confirmación solo será necesaria cuando la acción pueda
-  ocultar información activa.
-- Las proyecciones del calendario usan una tonalidad secundaria y una etiqueta
-  de origen como Hábito o Tarea recurrente. El detalle es de solo lectura y
-  ofrece Abrir en Hábitos; no muestra controles de cumplimiento.
-- En móvil, Calendario, Hábitos y Notas permanecen visibles sin abrir el cajón.
-  Los filtros, la configuración avanzada y las estadísticas detalladas se
-  abren en paneles accesibles sin desplazar horizontalmente.
-- Los estados requeridos son vacío inicial, sin hábitos para hoy, carga, error,
-  guardado, guardado parcial, registro corregido, historial vacío, estadística
-  desactivada y hábito archivado.
-- Al entrar o volver a `Hoy`, la superficie solicitará siempre la fecha local
-  actual y no reutilizará como fecha inicial una selección histórica anterior.
-- Mientras se cargan los hábitos y sus ocurrencias, la región principal mostrará
-  esqueletos de grupos y filas con `aria-busy`; no mostrará un estado vacío
-  prematuro.
-- La vista de hábitos tendrá filtros visibles por estado, tipo de seguimiento,
-  relación y archivado; los hábitos archivados estarán excluidos inicialmente.
-  La edición de una regla futura se abrirá como un flujo separado con fecha
-  efectiva y confirmará que los periodos anteriores no se reescriben.
-- Las notas de hábitos podrán consultarse también desde `Notas`, pero su
-  edición seguirá siendo contextual dentro de `Hábitos`.
+- Pausar y archivar son reversibles y explican que el historial se conserva.
+- Las proyecciones del calendario son de solo lectura y ofrecen `Abrir en
+  Hábitos`; no muestran controles de cumplimiento.
+- Los filtros por texto, estado, tipo, relación y archivado viven en una hoja.
+  El botón indica cuántos están activos y los valores se conservan al cerrarla.
+  Los hábitos archivados están excluidos inicialmente.
+- Mientras se cargan los hábitos se muestran esqueletos con `aria-busy`, nunca
+  un estado vacío prematuro.
+- Las notas de hábitos se consultan también desde `Notas`, pero se editan en
+  `Hábitos`.
 
-#### Decisiones de implementación de la primera entrega
+### Asignaturas Y Grupos Personales
 
-- La ruta `/habits` usará un selector segmentado con `Hoy`, `Historial`,
-  `Estadísticas` y `Tareas recurrentes`. El estado activo se anunciará con
-  texto y `aria-current`; el cambio de vista no cambiará la fecha seleccionada.
-- `Hoy` mantendrá la fecha civil elegida en la cabecera con `Anterior`, `Hoy` y
-  `Siguiente`. La lista se agrupará por estado y cada fila conservará una acción
-  principal visible, con controles adicionales en un menú accesible.
-- El alta y edición se mostrarán en un diálogo con pasos numerados, un resumen
-  persistente de la configuración y validación por paso. Los campos de notas y
-  la proyección de calendario se revelarán solo al activar sus políticas.
-- Historial y estadísticas usarán paneles desplazables verticalmente sin
-  depender del desplazamiento horizontal. Las celdas de historial incluirán
-  nombre de estado, no solo color, y el detalle de una celda conservará foco.
-- Los estados de carga, error, guardado y vacío ocuparán la misma región de
-  contenido para evitar saltos de layout. Los errores conservarán los datos del
-  formulario y usarán mensajes en español.
-- En móvil, `Calendario`, `Hábitos` y `Notas` permanecerán en la navegación
-  compacta. Los filtros y detalles se abrirán en paneles accesibles; los
-  objetivos táctiles serán de al menos 44 px y el foco será siempre visible.
+- Cada asignatura se reconoce por su ficha: una casilla de su color con la
+  abreviación. Junto a ella, nombre, sigla y cursos Canvas vinculados. Los
+  grupos usan su inicial.
+- La fila completa abre la edición; `Eliminar` vive en el menú `⋯` y pide
+  confirmación.
+- El formulario se abre en una hoja y muestra la ficha en vivo mientras se
+  escribe la abreviación y se elige el color.
 
 ### Dispositivos KOReader
 
-- La superficie vivirá en `/devices` y conservará la jerarquía de página de las
-  demás áreas: encabezado con `Dispositivos`, una explicación breve y una acción
-  primaria `Conectar dispositivo`.
-- El formulario de alta será un panel único con el nombre visible del dispositivo
-  y una ayuda explícita: la web genera un código numérico de seis dígitos para
-  escribirlo en KOReader. El código vence en diez minutos y solo se puede usar
-  una vez; no se pedirá correo, contraseña ni sesión adicional.
+- La superficie vivirá en `/devices`. La lista de dispositivos es lo primero;
+  `Conectar dispositivo` abre una hoja con el nombre y una ayuda explícita: la
+  web genera un código numérico de seis dígitos para escribirlo en KOReader. El
+  código vence en diez minutos y solo se puede usar una vez; no se pedirá
+  correo, contraseña ni sesión adicional.
+- Cada fila apila sus datos y sus acciones: nombre y estado, permisos como
+  texto, último uso y fechas. Las acciones ocasionales viven en el menú `⋯`, por
+  lo que nunca se superponen con los datos.
+- Los dispositivos revocados quedan en una lista plegada, después de los activos.
+- La página incluye también `Calendario del teléfono`, que solo puede activarse
+  desde la app Android.
 - Después de crear o regenerar, un panel de advertencia mostrará el token solo en
   memoria durante esa operación, con `Copiar token` y `Ocultar token`; esta ruta
   queda reservada para regeneración explícita. El alta normal mostrará un panel
   de emparejamiento con el código grande, su vencimiento y la instrucción para
   introducirlo en `Karenda > Vincular dispositivo` dentro de KOReader.
 - El listado mostrará una fila por dispositivo con etiqueta, estado textual
-  `Activo` o `Revocado`, fecha de creación, último uso y scopes. Las acciones
-  `Regenerar token` y `Revocar token` serán explícitas; revocar o regenerar pedirá
-  confirmación accesible.
+  `Activo` o `Revocado`, fecha de creación, último uso y permisos. `Regenerar
+  token` y `Revocar token` estarán en el menú de la fila y pedirán confirmación
+  accesible.
 - El scope opcional `write:event_status` no aparecerá en el formulario de
   vinculación y quedará desactivado por defecto. En la fila de un dispositivo
   activo sin ese scope, `Permitir cambios de estado` abrirá una confirmación que
   limitará claramente el permiso a marcar eventos propios como pendientes o
   completados. Con el permiso activo, la fila mostrará `Retirar permiso`; retirar
   o concederlo conservará el token actual y el resto de scopes. Los dispositivos
-  revocados o vencidos no ofrecerán estas acciones, y la metadata mostrará
-  `Cambiar estado de eventos desde InkDesk` mientras el permiso esté activo.
-- En escritorio el formulario de alta y el listado compartirán el área principal
-  en una composición de dos columnas cuando haya espacio. En móvil se apilarán,
-  manteniendo la acción primaria y el panel del código dentro del flujo vertical.
+  revocados o vencidos no ofrecerán estas acciones, y los permisos de la fila
+  incluirán `cambiar el estado de tus eventos` mientras el permiso esté activo.
+- El código recién creado aparece dentro de la misma hoja, grande y con su
+  vencimiento; al cerrarla se vuelve al listado actualizado.
 - Los estados cubrirán carga inicial, lista vacía con siguiente acción, código
   recién creado, copia confirmada, código vencido, error de sesión, error de
   backend y revocación correcta. Los mensajes serán españoles y no incluirán
@@ -750,9 +766,7 @@ de datos.
 - El selector de modo mostrará siempre `Rápida` y `Guiada` dentro de un control
   con borde, thumb y contraste suficiente; el estado activo no dependerá solo
   del color.
-- Los filtros de Hábitos se mostrarán en un panel colapsable, cerrado por
-  defecto, con `Mostrar filtros`/`Ocultar filtros`, `aria-expanded` y un
-  resumen de filtros activos. Al cerrarlo conservará todos sus valores.
+- La creación asistida se abre en la misma hoja que el formulario manual.
 
 ## Estados Y Calidad
 
@@ -817,13 +831,17 @@ de datos.
 
 ### Conexiones MCP
 
-- Las conexiones de agentes viven dentro de Organización y conexiones; no
-  aparecen como una ruta principal que compita con Calendario, Hábitos y Notas.
+- Las conexiones de agentes viven en `Conexiones` con el nombre `Asistentes` y
+  no compiten con Calendario, Hábitos y Notas. La pantalla explica que son
+  conexiones MCP y muestra la dirección que se pega en Claude u otro cliente,
+  con `Copiar dirección`.
 - La autorización ocurre en el navegador dentro de Karenda. La pantalla
   identifica el cliente solicitante, explica cada permiso en español y ofrece
   Autorizar y Cancelar con igual visibilidad. También indica hasta qué hora es
   válida la solicitud de consentimiento.
-- Sobre la lista de permisos se ofrece `Seleccionar todos los permisos`; la
+- Los permisos se agrupan por área: Cuenta, Eventos, Notas, Hábitos y las demás
+  que pida la solicitud.
+- Sobre la lista de permisos se ofrece `Seleccionar todos`; la
   acción selecciona exactamente los permisos que se muestran para esa solicitud,
   incluidos los de escritura, borrado, Canvas e IA. Al quedar todos marcados,
   la acción pasa a `Quitar selección`. Una selección parcial se completa al
@@ -836,8 +854,8 @@ de datos.
   legible. El alcance de borrado requiere una explicación directa y no se
   activa por defecto.
 - La lista de conexiones muestra cliente, fecha autorizada, último uso y
-  permisos; cada fila ofrece Revocar acceso. Una acción adicional revoca todos
-  los clientes. La confirmación explica el efecto antes de completarse.
+  permisos por área; cada fila ofrece Revocar acceso. Con más de un cliente, una
+  acción adicional los revoca todos. Las conexiones revocadas quedan plegadas. La confirmación explica el efecto antes de completarse.
 - Nunca se muestran tokens, códigos OAuth, refresh tokens ni secretos. Los
   ejemplos de instalación guían al harness sin pedir copiar credenciales.
 - Estados explícitos: cargando, listo para autorizar, autorizado, cancelado,
@@ -888,8 +906,8 @@ de autenticar y debe mantener objetivos táctiles de al menos 44 px.
 
 ### Coordinación De Estadísticas De KOReader
 
-- La vista `Estadísticas` conservará un panel de configuración de KOReader y
-  Anki encima de los resúmenes de hábitos. El panel explicará que la fuente es
+- La vista `Estadísticas` conservará un panel plegado de configuración de
+  KOReader y Anki debajo de los resúmenes de hábitos. El panel explicará que la fuente es
   diaria, mostrará el dispositivo autorizado y separará las métricas pendientes
   de las ya vinculadas.
 - Para cada métrica (`Páginas leídas`, `Tiempo de lectura`, `Libros terminados`
@@ -902,8 +920,8 @@ de autenticar y debe mantener objetivos táctiles de al menos 44 px.
   `Dispositivos`.
 - Los resúmenes ofrecerán un selector segmentado de tres opciones: `Día`,
   `Mes` y `Año`. El rango se podrá ajustar con fechas y los totales se
-  calcularán desde los registros diarios. Una tarjeta con al menos un registro
-  importado mostrará la etiqueta `Datos de KOReader`.
+  calcularán desde los registros diarios. Un resumen con al menos un registro
+  importado indicará `Incluye datos de KOReader`.
 - La carga, guardado, error y éxito usarán `aria-live` y mensajes en español.
   El panel no expondrá tokens ni hará sincronización de red implícita desde la
   pestaña de estadísticas; la sincronización diaria la inicia KOReader al
@@ -911,9 +929,10 @@ de autenticar y debe mantener objetivos táctiles de al menos 44 px.
 
 ### Sincronización Con El Calendario Android
 
-- La configuración aparece dentro de `Tu calendario`, justo debajo del
-  encabezado existente. No añade una ruta ni altera el bloque de acciones
-  `Nuevo evento`, `Agregar con IA` y `Sincronizar Canvas`.
+- La configuración completa vive en `Dispositivos`. En la app Android el
+  calendario muestra además una franja de una línea con el estado y la acción
+  principal; en el navegador el calendario no la muestra, porque ahí no puede
+  activarse.
 - La superficie funciona como una franja operativa compacta: estado actual,
   última sincronización y una acción principal. Al estar desconectada ofrece
   `Conectar calendario del teléfono`; al reanudar una conexión pausada ofrece
@@ -941,9 +960,8 @@ de autenticar y debe mantener objetivos táctiles de al menos 44 px.
   la app sincroniza al abrirse o reanudarse y cada quince minutos mientras
   permanece activa; cerrada, la próxima sincronización ocurre al volver a
   abrirla.
-- En navegador se conserva el punto de acceso, pero el estado explica que la
-  conexión directa requiere la app Android instalada. No sugiere Google
-  Calendar, CalDAV ni una cuenta externa.
+- En navegador, `Dispositivos` explica que la conexión directa requiere la app
+  Android instalada. No sugiere Google Calendar, CalDAV ni una cuenta externa.
 - Los estados `no disponible`, `sin permiso`, `sincronizando`, `sincronizado`,
   `pausado` y `error` usan texto en español y una región `aria-live`. Las
   acciones tienen foco visible, altura táctil mínima de 44 px y se deshabilitan

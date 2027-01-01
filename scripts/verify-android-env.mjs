@@ -25,32 +25,32 @@ function getEnvironmentValue(name) {
   return process.env[name]?.trim() || localEnvironment[name]?.trim()
 }
 
-const requiredVariables = ['VITE_INSFORGE_URL', 'VITE_INSFORGE_ANON_KEY']
+const requiredVariables = ['VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY']
 
 const missingVariables = requiredVariables.filter((name) => {
   const value = getEnvironmentValue(name)
 
-  return !value || value === 'replace-with-your-insforge-anon-key'
+  return !value || value === 'replace-with-your-publishable-key'
 })
 
 if (missingVariables.length > 0) {
   console.error(
-    `Falta configurar InsForge para Android. Define ${missingVariables.join(', ')} en .env.local y vuelve a ejecutar la compilación.`,
+    `Falta configurar Supabase para Android. Define ${missingVariables.join(', ')} en .env.local y vuelve a ejecutar la compilación.`,
   )
   process.exit(1)
 }
 
 try {
-  const url = new URL(getEnvironmentValue('VITE_INSFORGE_URL'))
+  const url = new URL(getEnvironmentValue('VITE_SUPABASE_URL'))
 
   if (url.protocol !== 'https:') {
-    throw new Error('La URL de InsForge debe usar HTTPS.')
+    throw new Error('La URL de Supabase debe usar HTTPS.')
   }
 } catch (error) {
   const message = error instanceof Error ? error.message : 'La URL no es válida.'
 
-  console.error(`Configuración de InsForge inválida: ${message}`)
+  console.error(`Configuración de Supabase inválida: ${message}`)
   process.exit(1)
 }
 
-console.log('Configuración de InsForge encontrada. Preparando APK Android.')
+console.log('Configuración de Supabase encontrada. Preparando APK Android.')

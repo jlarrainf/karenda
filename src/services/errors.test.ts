@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AppError, runInsForge, toAppError } from './errors.ts'
+import { AppError, runBackend, toAppError } from './errors.ts'
 
 describe('application errors', () => {
   it('maps authentication, permission, not-found and network failures', () => {
@@ -16,6 +16,18 @@ describe('application errors', () => {
       code: 'rate_limited',
       message: 'Se alcanzó el límite temporal de IA. Espera unos minutos e inténtalo nuevamente.',
     })
+  })
+
+  it('explains account errors without treating them as expired sessions', () => {
+    expect(toAppError({ status: 400, code: 'invalid_credentials' })).toMatchObject({
+      code: 'validation',
+      message: 'El correo o la contraseña no son correctos.',
+    })
+    expect(toAppError({ status: 422, code: 'signup_disabled' })).toMatchObject({
+      code: 'forbidden',
+      message: 'El registro de cuentas nuevas está cerrado por ahora.',
+    })
+    expect(toAppError({ status: 429, code: 'over_request_rate_limit' }).message).not.toContain('IA')
   })
 
   it('explains association conflicts in Spanish', () => {
@@ -36,7 +48,7 @@ describe('application errors', () => {
     expect(toAppError(domainError)).toBe(domainError)
 
     await expect(
-      runInsForge(
+      runBackend(
         async () => ({ data: null, error: new Error('network failure') }),
         'No se pudo cargar el recurso.',
       ),

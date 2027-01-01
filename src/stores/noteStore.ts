@@ -9,7 +9,7 @@ import {
 } from '../services/noteService.ts'
 import { AppError, toAppError } from '../services/errors.ts'
 import type { NotePatch } from '../services/validation.ts'
-import type { NoteFilter } from '../types/domain.ts'
+import type { NoteFilter, NoteTarget } from '../types/domain.ts'
 
 export interface NoteDraft {
   title: string
@@ -32,7 +32,8 @@ interface NoteState {
   startEditing: (note: Note) => void
   setDraft: (field: keyof NoteDraft, value: string) => void
   clearDraft: () => void
-  saveDraft: () => Promise<Note | null>
+  /** A new note needs a concrete target when the filter covers every subject. */
+  saveDraft: (newNoteTarget?: NoteTarget | null) => Promise<Note | null>
   updateNote: (id: string, input: NotePatch) => Promise<Note | null>
   deleteNote: (id: string) => Promise<boolean>
   clearError: () => void
@@ -134,9 +135,10 @@ export const useNoteStore = create<NoteState>((set, get) => ({
       saveStatus: 'idle',
     }),
 
-  saveDraft: async () => {
+  saveDraft: async (newNoteTarget) => {
     const { target, selectedNoteId, draft } = get()
-    const createTarget = target && target.targetType !== 'all_subjects' ? target : null
+    const createTarget =
+      newNoteTarget ?? (target && target.targetType !== 'all_subjects' ? target : null)
 
     if (!createTarget && !selectedNoteId) {
       const error = new AppError(
@@ -168,11 +170,13 @@ export const useNoteStore = create<NoteState>((set, get) => ({
       }
 
       set((state) => ({
-        notes: selectedNoteId ? replaceNote(state.notes, note) : [...state.notes, note],
+        notes: selectedNoteId ? replaceNote(state.notes, note) : [note, ...state.notes],
         selectedNoteId: note.id,
-        target: selectedNoteId
-          ? state.target
-          : { targetType: note.targetType, targetId: note.targetId },
+        target:
+          selectedNoteId ||
+          (state.target?.targetType === 'all_subjects' && note.targetType === 'subject')
+            ? state.target
+            : { targetType: note.targetType, targetId: note.targetId },
         saveStatus: 'saved',
         isLoaded: true,
         error: null,

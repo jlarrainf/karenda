@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useForm, useWatch, type FieldErrors } from 'react-hook-form'
 import type {
   CalendarEvent,
@@ -11,9 +12,21 @@ import { eventInputSchema, type EventInput } from '../../../services/validation.
 import { Button } from '../../../components/ui/Button.tsx'
 import {
   SelectField,
+  SwitchField,
   TextAreaField,
   TextField,
 } from '../../../components/ui/FormField.tsx'
+import { Icon } from '../../../components/ui/Icon.tsx'
+import { SegmentedControl } from '../../../components/ui/SegmentedControl.tsx'
+import { SheetFooter } from '../../../components/ui/Sheet.tsx'
+
+export interface EventSchedulePreset {
+  endDate?: string
+  endTime?: string
+  isAllDay?: boolean
+  startDate: string
+  startTime?: string
+}
 
 interface EventFormProps {
   event?: CalendarEvent | null
@@ -25,6 +38,8 @@ interface EventFormProps {
   onKindChange?: (kind: EventKind) => void
   onSubmit: (input: EventInput) => Promise<void>
   personalGroups: Pick<PersonalGroup, 'id' | 'name'>[]
+  /** Date and time suggested when creating from a day or a time slot. */
+  schedulePreset?: EventSchedulePreset | null
   subjects: Pick<Subject, 'abbreviation' | 'id' | 'name'>[]
   submitLabel?: string
 }
@@ -50,16 +65,26 @@ interface EventFormValues {
 const eventFieldOrder: (keyof EventFormValues)[] = [
   'title',
   'subjectId',
-  'academicActivityType',
   'startDate',
   'startTime',
   'endDate',
   'endTime',
+  'location',
+  'description',
+  'academicActivityType',
   'lateSubmissionDays',
   'lateSubmissionPenaltyDescription',
   'status',
-  'location',
-  'description',
+]
+const advancedFields: (keyof EventFormValues)[] = [
+  'academicActivityType',
+  'lateSubmissionDays',
+  'lateSubmissionPenaltyDescription',
+  'status',
+]
+const eventKindOptions: { label: string; value: EventKind }[] = [
+  { label: 'Académico', value: 'academic' },
+  { label: 'Personal', value: 'personal' },
 ]
 
 function padDatePart(value: number): string {
@@ -93,6 +118,7 @@ function getDateTimeParts(
 function getDefaultValues(
   event?: CalendarEvent | null,
   initialInput?: EventInput | null,
+  schedulePreset?: EventSchedulePreset | null,
 ): EventFormValues {
   const source = event ?? initialInput
 
@@ -101,15 +127,15 @@ function getDefaultValues(
       academicActivityType: '',
       allowsLateSubmission: false,
       description: '',
-      endDate: '',
-      endTime: '',
-      isAllDay: false,
+      endDate: schedulePreset?.endDate ?? '',
+      endTime: schedulePreset?.endTime ?? '',
+      isAllDay: schedulePreset?.isAllDay ?? false,
       lateSubmissionDays: '',
       lateSubmissionPenaltyDescription: '',
       location: '',
       personalGroupId: '',
-      startDate: '',
-      startTime: '',
+      startDate: schedulePreset?.startDate ?? '',
+      startTime: schedulePreset?.startTime ?? '',
       status: 'pending',
       subjectId: '',
       title: '',
@@ -141,15 +167,12 @@ function getDefaultValues(
   }
 }
 
-function focusFirstEventError(
-  errors: FieldErrors<EventFormValues>,
-  setFocus: (name: keyof EventFormValues) => void,
-) {
-  const firstField = eventFieldOrder.find((field) => errors[field])
-
-  if (firstField) {
-    setFocus(firstField)
-  }
+function usesAdvancedOptions(values: EventFormValues): boolean {
+  return (
+    values.academicActivityType !== '' ||
+    values.allowsLateSubmission ||
+    values.status === 'completed'
+  )
 }
 
 function combineDateTime(date: string, time: string): string {
@@ -200,7 +223,7 @@ function getEventInput(values: EventFormValues, kind: EventKind): EventInput {
     endAt: hasEndValue
       ? values.isAllDay
         ? values.endDate
-        : combineDateTime(values.endDate, values.endTime)
+        : combineDateTime(values.endDate || values.startDate, values.endTime)
       : null,
     isAllDay: values.isAllDay,
     lateSubmissionDays:
@@ -233,12 +256,18 @@ export function EventForm({
   onKindChange,
   onSubmit,
   personalGroups,
+  schedulePreset = null,
   subjects,
   submitLabel,
 }: EventFormProps) {
   const isAcademic = kind === 'academic'
   const isCreating = !event && !initialInput
-  const eventLabel = isAcademic ? 'evento académico' : 'evento personal'
+  const [defaultValues] = useState(() =>
+    getDefaultValues(event, initialInput, schedulePreset),
+  )
+  const [showsAdvanced, setShowsAdvanced] = useState(() =>
+    usesAdvancedOptions(defaultValues),
+  )
   const {
     control,
     register: registerField,
@@ -248,7 +277,7 @@ export function EventForm({
     setFocus,
     formState: { errors },
   } = useForm<EventFormValues>({
-    defaultValues: getDefaultValues(event, initialInput),
+    defaultValues,
     mode: 'onBlur',
   })
   const isAllDay = useWatch({ control, name: 'isAllDay' })
@@ -256,6 +285,18 @@ export function EventForm({
     control,
     name: 'allowsLateSubmission',
   })
+
+  const showErrors = (fields: (keyof EventFormValues)[]) => {
+    const firstField = eventFieldOrder.find((field) => fields.includes(field))
+    if (!firstField) return
+
+    if (advancedFields.includes(firstField)) setShowsAdvanced(true)
+    // Advanced fields are focusable only after their section is rendered open.
+    window.setTimeout(() => setFocus(firstField), 0)
+  }
+
+  const handleInvalid = (formErrors: FieldErrors<EventFormValues>) =>
+    showErrors(Object.keys(formErrors) as (keyof EventFormValues)[])
 
   const handleFormSubmit = async (values: EventFormValues) => {
     clearErrors()
@@ -268,30 +309,34 @@ export function EventForm({
           message: 'Indica un número entero positivo de días corridos.',
           type: 'manual',
         })
-        setFocus('lateSubmissionDays')
+        showErrors(['lateSubmissionDays'])
         return
       }
     }
 
-    if (!values.isAllDay && Boolean(values.endDate) !== Boolean(values.endTime)) {
-      const field = values.endDate ? 'endTime' : 'endDate'
-      setError(field, {
-        message: 'Completa la fecha y la hora de término, o deja ambas vacías.',
+    if (!values.isAllDay && values.endDate && !values.endTime) {
+      setError('endTime', {
+        message: 'Indica la hora de término o deja la fecha vacía.',
         type: 'manual',
       })
+      showErrors(['endTime'])
       return
     }
 
     const parsed = eventInputSchema.safeParse(getEventInput(values, kind))
 
     if (!parsed.success) {
+      const invalidFields: (keyof EventFormValues)[] = []
+
       for (const issue of parsed.error.issues) {
         const field = getInputFieldForIssue(issue.path, values)
 
         if (field) {
+          invalidFields.push(field)
           setError(field, { message: issue.message, type: 'manual' })
         }
       }
+      showErrors(invalidFields)
       return
     }
 
@@ -303,88 +348,57 @@ export function EventForm({
       aria-busy={isLoading}
       className="space-y-5"
       noValidate
-      onSubmit={(event) =>
-        void handleSubmit(handleFormSubmit, (formErrors) =>
-          focusFirstEventError(formErrors, setFocus),
-        )(event)
-      }
+      onSubmit={(event) => void handleSubmit(handleFormSubmit, handleInvalid)(event)}
     >
-      <div>
-        <h2 className="text-xl font-bold tracking-tight text-ink">
-          {heading ?? (event ? `Editar ${eventLabel}` : `Nuevo ${eventLabel}`)}
-        </h2>
-        <p className="mt-2 text-sm leading-6 text-ink-muted">
-          Completa la información esencial y podrás editarla más adelante.
-        </p>
-      </div>
+      {heading ? <h3 className="text-base font-semibold text-ink">{heading}</h3> : null}
 
       {isCreating && onKindChange ? (
-        <SelectField
-          id="event-kind"
+        <SegmentedControl
           label="Tipo de evento"
-          onChange={(event) => onKindChange(event.target.value as EventKind)}
+          onChange={onKindChange}
+          options={eventKindOptions}
+          stretch
           value={kind}
-        >
-          <option value="academic">Académico</option>
-          <option value="personal">Personal</option>
-        </SelectField>
+        />
       ) : null}
 
       <TextField
         autoComplete="off"
+        data-initial-focus
         error={errors.title?.message}
         id="event-title"
         label="Título"
         maxLength={240}
+        placeholder={isAcademic ? 'Prueba 2, entrega del informe…' : 'Cita médica, cumpleaños…'}
         required
         {...registerField('title')}
       />
 
       {isAcademic ? (
-        <>
-          <SelectField
-            disabled={subjects.length === 0}
-            error={errors.subjectId?.message}
-            hint={
-              subjects.length === 0
-                ? 'Crea una asignatura antes de registrar un evento académico.'
-                : undefined
-            }
-            id="event-subject"
-            label="Asignatura"
-            required
-            {...registerField('subjectId')}
-          >
-            <option value="">Selecciona una asignatura</option>
-            {subjects.map((subject) => (
-              <option key={subject.id} value={subject.id}>
-                {subject.name} ({subject.abbreviation})
-              </option>
-            ))}
-          </SelectField>
-          <SelectField
-            hint="Opcional para eventos creados manualmente. Canvas te pedirá confirmarla al importar."
-            id="event-academic-activity-type"
-            label="Tipo de actividad académica"
-            {...registerField('academicActivityType')}
-          >
-            <option value="">Sin categoría</option>
-            <option value="control">Control</option>
-            <option value="assignment">Tarea</option>
-            <option value="activity">Actividad</option>
-            <option value="project">Proyecto</option>
-            <option value="submission">Entrega</option>
-            <option value="test">Prueba</option>
-            <option value="exam">Examen</option>
-            <option value="seminar">Seminario</option>
-          </SelectField>
-        </>
+        <SelectField
+          error={errors.subjectId?.message}
+          hint={
+            subjects.length === 0
+              ? 'Todavía no tienes asignaturas. Créalas en Asignaturas o elige Personal.'
+              : undefined
+          }
+          id="event-subject"
+          label="Asignatura"
+          required
+          {...registerField('subjectId')}
+        >
+          <option value="">Selecciona una asignatura</option>
+          {subjects.map((subject) => (
+            <option key={subject.id} value={subject.id}>
+              {subject.name} ({subject.abbreviation})
+            </option>
+          ))}
+        </SelectField>
       ) : (
         <SelectField
-          error={errors.personalGroupId?.message}
-          hint="Puedes dejar este evento sin grupo personal."
           id="event-personal-group"
           label="Grupo personal"
+          optional
           {...registerField('personalGroupId')}
         >
           <option value="">Sin grupo personal</option>
@@ -396,143 +410,175 @@ export function EventForm({
         </SelectField>
       )}
 
-      <div className="grid gap-5 sm:grid-cols-2">
-        <TextField
-          error={errors.startDate?.message}
-          id="event-start-date"
-          label="Fecha de inicio"
-          required
-          type="date"
-          {...registerField('startDate')}
-        />
-        {!isAllDay ? (
-          <TextField
-            error={errors.startTime?.message}
-            id="event-start-time"
-            label="Hora de inicio"
-            required
-            type="time"
-            {...registerField('startTime')}
-          />
-        ) : null}
-      </div>
-
-      <label className="flex min-h-11 items-start gap-3 rounded-control border border-border bg-surface-subtle px-3.5 py-3 text-sm text-ink">
-        <input
-          className="mt-0.5 size-4 accent-brand focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft"
-          type="checkbox"
+      <fieldset className="space-y-3 border-t border-border pt-3">
+        <legend className="sr-only">Cuándo</legend>
+        <SwitchField
+          id="event-all-day"
+          label="Todo el día"
           {...registerField('isAllDay')}
         />
-        <span>
-          <span className="block font-semibold">Evento de todo el día</span>
-          <span className="mt-1 block text-xs leading-5 text-ink-muted">
-            Usa fechas locales sin exigir horarios.
-          </span>
-        </span>
-      </label>
-
-      <div className="grid gap-5 sm:grid-cols-2">
-        <TextField
-          error={errors.endDate?.message}
-          hint="Opcional para un evento puntual."
-          id="event-end-date"
-          label="Fecha de término"
-          type="date"
-          {...registerField('endDate')}
-        />
-        {!isAllDay ? (
+        <div
+          className={
+            isAllDay
+              ? 'grid gap-3 sm:grid-cols-2'
+              : 'grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-3'
+          }
+        >
           <TextField
-            error={errors.endTime?.message}
-            hint="Completa también la fecha si usas una hora."
-            id="event-end-time"
-            label="Hora de término"
-            type="time"
-            {...registerField('endTime')}
+            error={errors.startDate?.message}
+            id="event-start-date"
+            label="Fecha de inicio"
+            required
+            type="date"
+            {...registerField('startDate')}
           />
-        ) : null}
+          {!isAllDay ? (
+            <TextField
+              error={errors.startTime?.message}
+              id="event-start-time"
+              label="Hora de inicio"
+              required
+              type="time"
+              {...registerField('startTime')}
+            />
+          ) : null}
+          <TextField
+            error={errors.endDate?.message}
+            id="event-end-date"
+            label="Fecha de término"
+            type="date"
+            {...registerField('endDate')}
+          />
+          {!isAllDay ? (
+            <TextField
+              error={errors.endTime?.message}
+              id="event-end-time"
+              label="Hora de término"
+              type="time"
+              {...registerField('endTime')}
+            />
+          ) : null}
+        </div>
+        <p className="text-[0.8125rem] leading-5 text-ink-muted">
+          {isAllDay
+            ? 'El término es opcional; úsalo si dura varios días.'
+            : 'El término es opcional. Sin fecha, se usa la de inicio.'}
+        </p>
+      </fieldset>
+
+      <div className="space-y-5 border-t border-border pt-5">
+        <TextField
+          autoComplete="off"
+          error={errors.location?.message}
+          id="event-location"
+          label="Lugar"
+          maxLength={240}
+          optional
+          {...registerField('location')}
+        />
+        <TextAreaField
+          error={errors.description?.message}
+          id="event-description"
+          label="Descripción"
+          maxLength={5000}
+          optional
+          {...registerField('description')}
+        />
       </div>
 
-      {isAcademic ? (
-        <fieldset className="space-y-4 rounded-control border border-border bg-surface-subtle px-4 py-3">
-          <legend className="px-1 text-sm font-semibold text-ink">
-            Entrega atrasada
-          </legend>
-          <label
-            className="flex min-h-11 items-start gap-3 text-sm text-ink"
-            htmlFor="event-late-submission-enabled"
-          >
-            <input
-              className="mt-0.5 size-4 accent-brand focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft"
-              id="event-late-submission-enabled"
-              type="checkbox"
-              {...registerField('allowsLateSubmission')}
-            />
-            <span>
-              <span className="block font-semibold">
-                Permitir entrega atrasada
-              </span>
-              <span className="mt-1 block text-xs leading-5 text-ink-muted">
-                La fecha programada no cambiará; el plazo adicional se contará
-                en días corridos.
-              </span>
-            </span>
-          </label>
-          {allowsLateSubmission ? (
-            <div className="space-y-4 border-t border-border pt-4">
-              <TextField
-                error={errors.lateSubmissionDays?.message}
-                id="event-late-submission-days"
-                label="Días corridos de atraso"
-                min={1}
-                required
-                step={1}
-                type="number"
-                {...registerField('lateSubmissionDays')}
-              />
-              <TextAreaField
-                error={errors.lateSubmissionPenaltyDescription?.message}
-                hint="Describe el descuento u otra condición, si corresponde."
-                id="event-late-submission-penalty"
-                label="Condición o descuento por atraso"
-                maxLength={1000}
-                {...registerField('lateSubmissionPenaltyDescription')}
-              />
-            </div>
+      <div className="border-t border-border pt-2">
+        <button
+          aria-controls="event-advanced-options"
+          aria-expanded={showsAdvanced}
+          className="flex min-h-11 w-full items-center justify-between rounded-control text-sm font-medium text-ink"
+          onClick={() => setShowsAdvanced((isShown) => !isShown)}
+          type="button"
+        >
+          Más opciones
+          <Icon
+            className={`size-5 text-ink-muted transition-transform duration-state ${showsAdvanced ? 'rotate-180' : ''}`}
+            name="chevronDown"
+          />
+        </button>
+        <div
+          className="space-y-5 pb-1 pt-3"
+          hidden={!showsAdvanced}
+          id="event-advanced-options"
+        >
+          {isAcademic ? (
+            <SelectField
+              error={errors.academicActivityType?.message}
+              id="event-academic-activity-type"
+              label="Tipo de actividad"
+              optional
+              {...registerField('academicActivityType')}
+            >
+              <option value="">Sin categoría</option>
+              <option value="control">Control</option>
+              <option value="assignment">Tarea</option>
+              <option value="activity">Actividad</option>
+              <option value="project">Proyecto</option>
+              <option value="submission">Entrega</option>
+              <option value="test">Prueba</option>
+              <option value="exam">Examen</option>
+              <option value="seminar">Seminario</option>
+            </SelectField>
           ) : null}
-        </fieldset>
-      ) : null}
+          <SelectField
+            error={errors.status?.message}
+            id="event-status"
+            label="Estado"
+            {...registerField('status')}
+          >
+            <option value="pending">Pendiente</option>
+            <option value="completed">Completado</option>
+          </SelectField>
+          {isAcademic ? (
+            <fieldset className="space-y-4">
+              <legend className="sr-only">Entrega atrasada</legend>
+              <SwitchField
+                hint="Guarda cuántos días extra tienes y qué descuento se aplica."
+                id="event-allows-late-submission"
+                label="Permitir entrega atrasada"
+                {...registerField('allowsLateSubmission')}
+              />
+              {allowsLateSubmission ? (
+                <>
+                  <TextField
+                    error={errors.lateSubmissionDays?.message}
+                    id="event-late-submission-days"
+                    inputMode="numeric"
+                    label="Días corridos de atraso"
+                    min="1"
+                    required
+                    step="1"
+                    type="number"
+                    {...registerField('lateSubmissionDays')}
+                  />
+                  <TextAreaField
+                    error={errors.lateSubmissionPenaltyDescription?.message}
+                    id="event-late-submission-penalty"
+                    label="Condición o descuento por atraso"
+                    maxLength={1000}
+                    optional
+                    placeholder="Se descuenta 1 punto por día."
+                    {...registerField('lateSubmissionPenaltyDescription')}
+                  />
+                </>
+              ) : null}
+            </fieldset>
+          ) : null}
+        </div>
+      </div>
 
-      <SelectField id="event-status" label="Estado" {...registerField('status')}>
-        <option value="pending">Pendiente</option>
-        <option value="completed">Completado</option>
-      </SelectField>
-
-      <TextField
-        autoComplete="off"
-        error={errors.location?.message}
-        id="event-location"
-        label="Lugar"
-        maxLength={240}
-        {...registerField('location')}
-      />
-
-      <TextAreaField
-        error={errors.description?.message}
-        hint={isAcademic ? 'Puedes añadir el temario o instrucciones.' : undefined}
-        id="event-description"
-        label="Descripción"
-        maxLength={5000}
-        {...registerField('description')}
-      />
-
-      <div className="flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:justify-end">
+      <SheetFooter>
         <Button disabled={isLoading} onClick={onCancel} variant="ghost">
           Cancelar
         </Button>
         <Button isLoading={isLoading} loadingLabel="Guardando…" type="submit">
           {submitLabel ?? (event ? 'Guardar cambios' : 'Guardar evento')}
         </Button>
-      </div>
+      </SheetFooter>
     </form>
   )
 }

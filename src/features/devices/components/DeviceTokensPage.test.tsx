@@ -45,6 +45,16 @@ const createdPairingCode = {
   pairing_code: '042731',
 }
 
+async function openDeviceAction(
+  user: ReturnType<typeof userEvent.setup>,
+  action: string,
+) {
+  await user.click(
+    await screen.findByRole('button', { name: 'Acciones de Kindle de estudio' }),
+  )
+  await user.click(screen.getByRole('menuitem', { name: action }))
+}
+
 describe('DeviceTokensPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -66,6 +76,7 @@ describe('DeviceTokensPage', () => {
     expect(await screen.findByText('Kindle de estudio')).toBeInTheDocument()
     expect(screen.queryByText('one-time-device-secret')).not.toBeInTheDocument()
 
+    await user.click(screen.getByRole('button', { name: 'Conectar dispositivo' }))
     const label = screen.getByLabelText('Nombre del dispositivo')
     await user.clear(label)
     await user.type(label, 'Kindle biblioteca')
@@ -81,7 +92,7 @@ describe('DeviceTokensPage', () => {
     expect(mocks.copyTextToClipboard).toHaveBeenCalledWith('042731')
     expect(screen.getByText('Código copiado al portapapeles.')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Ocultar código' }))
+    await user.click(screen.getByRole('button', { name: 'Listo' }))
     expect(screen.queryByText('042731')).not.toBeInTheDocument()
   })
 
@@ -90,8 +101,7 @@ describe('DeviceTokensPage', () => {
 
     render(<DeviceTokensPage />)
 
-    await screen.findByText('Kindle de estudio')
-    await user.click(screen.getByRole('button', { name: 'Revocar token' }))
+    await openDeviceAction(user, 'Revocar token')
 
     const dialog = screen.getByRole('alertdialog', { name: '¿Revocar token?' })
     expect(dialog).toBeVisible()
@@ -109,8 +119,7 @@ describe('DeviceTokensPage', () => {
 
     render(<DeviceTokensPage />)
 
-    await screen.findByText('Kindle de estudio')
-    await user.click(screen.getByRole('button', { name: 'Permitir cambios de estado' }))
+    await openDeviceAction(user, 'Permitir cambios de estado')
 
     const dialog = screen.getByRole('alertdialog', { name: '¿Permitir cambios de estado?' })
     expect(dialog).toBeVisible()
@@ -132,8 +141,8 @@ describe('DeviceTokensPage', () => {
     render(<DeviceTokensPage />)
 
     await screen.findByText('Kindle de estudio')
-    expect(screen.getByText('Lectura del calendario, Escritura de hábitos desde KOReader, Cambiar estado de eventos desde InkDesk')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Retirar permiso' }))
+    expect(screen.getByText('Puede leer el calendario, registrar hábitos y cambiar el estado de tus eventos.')).toBeInTheDocument()
+    await openDeviceAction(user, 'Retirar permiso')
 
     const dialog = screen.getByRole('alertdialog', { name: '¿Retirar el permiso de cambio de estado?' })
     expect(dialog).toHaveTextContent('conservará el permiso de lectura y su token actual')
@@ -146,6 +155,7 @@ describe('DeviceTokensPage', () => {
   })
 
   it('hides event status permission actions for revoked devices', async () => {
+    const user = userEvent.setup()
     mocks.listDeviceTokens.mockResolvedValue([{
       ...eventStatusToken,
       revoked_at: '2026-09-01T00:00:00.000Z',
@@ -153,8 +163,14 @@ describe('DeviceTokensPage', () => {
 
     render(<DeviceTokensPage />)
 
-    await screen.findByText('Kindle de estudio')
-    expect(screen.queryByRole('button', { name: 'Permitir cambios de estado' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Retirar permiso' })).not.toBeInTheDocument()
+    await user.click(await screen.findByText('Dispositivos revocados (1)'))
+    await user.click(
+      screen.getByRole('button', { name: 'Acciones de Kindle de estudio' }),
+    )
+
+    expect(screen.getByRole('menuitem', { name: 'Regenerar token' })).toBeVisible()
+    expect(screen.queryByRole('menuitem', { name: 'Permitir cambios de estado' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Retirar permiso' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Revocar token' })).not.toBeInTheDocument()
   })
 })

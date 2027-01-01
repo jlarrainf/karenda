@@ -1,22 +1,18 @@
 import { useEffect, useState } from 'react'
 import type { Subject } from '../../../types/domain.ts'
 import type { SubjectInput } from '../../../services/validation.ts'
-import { Button } from '../../../components/ui/Button.tsx'
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog.tsx'
-import { EmptyState } from '../../../components/ui/EmptyState.tsx'
+import { Notice } from '../../../components/ui/Notice.tsx'
+import { Sheet } from '../../../components/ui/Sheet.tsx'
+import { CatalogSection } from '../../catalog/components/CatalogSection.tsx'
 import { SubjectForm } from './SubjectForm.tsx'
 import { useCatalogStore } from '../../../stores/catalogStore.ts'
 import { listCanvasCourseLinks, unlinkCanvasCourse } from '../../../services/canvasService.ts'
 import type { CanvasCourseLink } from '../../../types/canvas.ts'
 
-function getSubjectCountLabel(count: number): string {
-  return `${count} ${count === 1 ? 'asignatura' : 'asignaturas'}`
-}
-
 export function SubjectsPage() {
   const subjects = useCatalogStore((state) => state.subjects)
   const isLoaded = useCatalogStore((state) => state.isLoaded)
-  const isLoading = useCatalogStore((state) => state.isLoading)
   const isSaving = useCatalogStore((state) => state.isSaving)
   const error = useCatalogStore((state) => state.error)
   const load = useCatalogStore((state) => state.load)
@@ -113,202 +109,89 @@ export function SubjectsPage() {
   const subjectCanvasLinks = editingSubject
     ? canvasLinks.filter((link) => link.subjectId === editingSubject.id)
     : []
-  const canvasLinksBySubjectId = new Map<string, CanvasCourseLink[]>()
-  for (const link of canvasLinks) {
-    const links = canvasLinksBySubjectId.get(link.subjectId) ?? []
-    links.push(link)
-    canvasLinksBySubjectId.set(link.subjectId, links)
-  }
+  const rows = subjects.map((subject) => {
+    const courseNames = canvasLinks
+      .filter((link) => link.subjectId === subject.id)
+      .map((link) => link.canvasName)
 
-  const renderSubjectContent = () => {
-    if (!isLoaded && isLoading) {
-      return (
-        <div
-          aria-busy="true"
-          aria-live="polite"
-          className="space-y-3 px-5 py-8 sm:px-8"
-        >
-          <p className="text-sm text-ink-muted">Cargando asignaturas…</p>
-          <div className="h-12 animate-pulse rounded-control bg-surface-subtle" />
-          <div className="h-12 animate-pulse rounded-control bg-surface-subtle" />
-          <div className="h-12 animate-pulse rounded-control bg-surface-subtle" />
-        </div>
-      )
+    return {
+      color: subject.color,
+      detail: subject.code,
+      id: subject.id,
+      name: subject.name,
+      note:
+        courseNames.length > 0
+          ? `Canvas vinculado: ${courseNames.join(', ')}`
+          : undefined,
+      tileText: subject.abbreviation,
     }
-
-    if (!isLoaded && error) {
-      return (
-        <div className="px-5 py-10 sm:px-8">
-          <h3 className="text-lg font-semibold text-ink">
-            No pudimos cargar tus asignaturas
-          </h3>
-          <p className="mt-2 text-sm leading-6 text-ink-muted">{error}</p>
-          <Button className="mt-5" onClick={() => void refresh()} variant="secondary">
-            Intentar nuevamente
-          </Button>
-        </div>
-      )
-    }
-
-    if (subjects.length === 0) {
-      return (
-        <EmptyState
-          action={<Button onClick={openCreateForm}>Crear primera asignatura</Button>}
-          description="Añade nombre, sigla, abreviación y color para reconocer tus eventos académicos de un vistazo."
-          title="Todavía no tienes asignaturas"
-        />
-      )
-    }
-
-    return (
-      <ul className="divide-y divide-border">
-        {subjects.map((subject) => (
-          <li
-            className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-8"
-            key={subject.id}
-          >
-            <div className="flex min-w-0 items-start gap-3">
-              <span
-                aria-hidden="true"
-                className="mt-1.5 size-3 shrink-0 rounded-full ring-4 ring-surface-strong"
-                style={{ backgroundColor: subject.color }}
-              />
-              <div className="min-w-0">
-                <h3 className="truncate text-base font-semibold text-ink">
-                  {subject.name}
-                </h3>
-                <p className="mt-1 break-words text-sm text-ink-muted">
-                  {subject.code} · {subject.abbreviation} · Color {subject.color}
-                </p>
-                {canvasLinksBySubjectId.get(subject.id)?.length ? (
-                  <p className="mt-2 text-xs font-semibold text-brand">
-                    Canvas vinculado: {canvasLinksBySubjectId.get(subject.id)?.map((link) => link.canvasName).join(', ')}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-            <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
-              <Button
-                className="text-ink-muted hover:bg-surface-strong hover:text-ink"
-                onClick={() => openEditForm(subject)}
-                variant="ghost"
-              >
-                Editar
-              </Button>
-              <Button
-                className="text-danger hover:bg-danger-soft hover:text-danger"
-                onClick={() => setSubjectToDelete(subject)}
-                variant="ghost"
-              >
-                Eliminar
-              </Button>
-            </div>
-          </li>
-        ))}
-      </ul>
-    )
-  }
+  })
+  const findSubject = (id: string) => subjects.find((subject) => subject.id === id)
+  const isDialogOpen = isFormOpen || subjectToDelete !== null
 
   return (
-    <section className="space-y-8" aria-labelledby="subjects-title">
-      <header className="flex flex-col gap-4 border-b border-border pb-6 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1
-            className="text-3xl font-bold tracking-tight text-ink sm:text-4xl"
-            id="subjects-title"
-          >
-            Asignaturas
-          </h1>
-          <p className="mt-3 max-w-2xl text-base leading-7 text-ink-muted">
-            Mantén los colores y nombres que dan contexto a tus eventos académicos.
-          </p>
-        </div>
-        <Button
-          onClick={isFormOpen ? closeForm : openCreateForm}
-          variant={isFormOpen ? 'secondary' : 'primary'}
+    <CatalogSection
+      createLabel="Nueva asignatura"
+      description="El color y la abreviación identifican tus eventos académicos."
+      emptyDescription="Añade nombre, sigla, abreviación y color para reconocer tus eventos académicos de un vistazo."
+      emptyTitle="Todavía no tienes asignaturas"
+      error={isDialogOpen ? null : error}
+      isLoaded={isLoaded}
+      loadingLabel="Cargando asignaturas"
+      notice={
+        canvasUnlinkMessage ? <Notice tone="success">{canvasUnlinkMessage}</Notice> : null
+      }
+      onCreate={openCreateForm}
+      onDelete={(id) => {
+        clearError()
+        setSubjectToDelete(findSubject(id) ?? null)
+      }}
+      onOpen={(id) => {
+        const subject = findSubject(id)
+        if (subject) openEditForm(subject)
+      }}
+      onRetry={() => void refresh()}
+      rows={rows}
+      title="Asignaturas"
+    >
+      {isFormOpen ? (
+        <Sheet
+          onClose={closeForm}
+          title={editingSubject ? 'Editar asignatura' : 'Nueva asignatura'}
         >
-          {isFormOpen ? 'Cerrar formulario' : 'Nueva asignatura'}
-        </Button>
-      </header>
-
-      {error && isLoaded ? (
-        <div
-          aria-live="assertive"
-          className="rounded-control border border-danger/30 bg-danger-soft px-4 py-3 text-sm leading-6 text-danger"
-          role="alert"
-        >
-          {error}
-        </div>
+          {error ? (
+            <Notice className="mb-5" tone="danger">
+              {error}
+            </Notice>
+          ) : null}
+          <SubjectForm
+            canvasLinks={subjectCanvasLinks}
+            isLoading={isSaving}
+            key={editingSubject?.id ?? 'new'}
+            onCancel={closeForm}
+            onSubmit={handleSubmit}
+            onUnlinkCanvasCourse={(link) => {
+              setCanvasUnlinkError(null)
+              setCanvasCourseToUnlink(link)
+            }}
+            subject={editingSubject}
+          />
+        </Sheet>
       ) : null}
-
-      {isLoaded && isLoading ? (
-        <p aria-live="polite" className="text-sm text-ink-muted">
-          Actualizando asignaturas…
-        </p>
-      ) : null}
-
-      <div
-        className={
-          isFormOpen
-            ? 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]'
-            : ''
-        }
-      >
-        <section
-          aria-busy={!isLoaded && isLoading}
-          aria-labelledby="subject-list-title"
-          className="overflow-hidden rounded-panel border border-border bg-surface"
-        >
-          <div className="flex items-center justify-between gap-4 border-b border-border px-5 py-4 sm:px-8">
-            <div>
-              <h2 className="font-semibold text-ink" id="subject-list-title">
-                Tus asignaturas
-              </h2>
-              <p className="mt-1 text-sm text-ink-muted">
-                {getSubjectCountLabel(subjects.length)}
-              </p>
-            </div>
-          </div>
-          {renderSubjectContent()}
-        </section>
-
-        {isFormOpen ? (
-          <aside
-            className="rounded-panel border border-border bg-surface p-5 sm:p-6"
-            aria-label="Formulario de asignatura"
-          >
-            <SubjectForm
-              canvasLinks={subjectCanvasLinks}
-              isLoading={isSaving}
-              key={editingSubject?.id ?? 'new'}
-              onCancel={closeForm}
-              onSubmit={handleSubmit}
-              onUnlinkCanvasCourse={(link) => {
-                setCanvasUnlinkError(null)
-                setCanvasCourseToUnlink(link)
-              }}
-              subject={editingSubject}
-            />
-          </aside>
-        ) : null}
-      </div>
 
       <ConfirmDialog
         confirmLabel="Eliminar asignatura"
-        description="Si tiene eventos o notas asociadas, InsForge impedirá la eliminación y conservará todos tus datos."
+        description="Si tiene eventos o notas asociadas, Karenda impedirá la eliminación y conservará todos tus datos."
         error={subjectToDelete ? error : null}
         isLoading={isSaving}
-        onCancel={() => setSubjectToDelete(null)}
+        onCancel={() => {
+          clearError()
+          setSubjectToDelete(null)
+        }}
         onConfirm={handleDelete}
         open={subjectToDelete !== null}
         title={`¿Eliminar ${subjectToDelete?.name ?? 'esta asignatura'}?`}
       />
-
-      {canvasUnlinkMessage ? (
-        <p aria-live="polite" className="rounded-control border border-success/30 bg-success-soft px-4 py-3 text-sm leading-6 text-success">
-          {canvasUnlinkMessage}
-        </p>
-      ) : null}
 
       <ConfirmDialog
         confirmLabel="Desvincular curso"
@@ -324,6 +207,6 @@ export function SubjectsPage() {
         open={canvasCourseToUnlink !== null}
         title={`¿Desvincular ${canvasCourseToUnlink?.canvasName ?? 'este curso'}?`}
       />
-    </section>
+    </CatalogSection>
   )
 }

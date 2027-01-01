@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { PersonalGroup, Subject } from '../../../types/domain.ts'
@@ -45,7 +45,8 @@ describe('EventForm', () => {
       />,
     )
 
-    await user.selectOptions(screen.getByLabelText('Tipo de evento'), 'personal')
+    const kinds = screen.getByRole('group', { name: 'Tipo de evento' })
+    await user.click(within(kinds).getByRole('button', { name: 'Personal' }))
 
     expect(onKindChange).toHaveBeenCalledWith('personal')
   })
@@ -153,6 +154,7 @@ describe('EventForm', () => {
     fireEvent.change(screen.getByLabelText(/^Hora de inicio/), {
       target: { value: '23:59' },
     })
+    await user.click(screen.getByText('Más opciones'))
     await user.click(
       screen.getByRole('checkbox', { name: /Permitir entrega atrasada/ }),
     )
@@ -187,6 +189,7 @@ describe('EventForm', () => {
     fireEvent.change(screen.getByLabelText(/^Hora de inicio/), {
       target: { value: '23:59' },
     })
+    await user.click(screen.getByText('Más opciones'))
     await user.click(
       screen.getByRole('checkbox', { name: /Permitir entrega atrasada/ }),
     )
@@ -210,7 +213,7 @@ describe('EventForm', () => {
     fireEvent.change(screen.getByLabelText(/^Fecha de inicio/), {
       target: { value: '2026-09-10' },
     })
-    await user.click(screen.getByRole('checkbox', { name: /Evento de todo el día/ }))
+    await user.click(screen.getByRole('checkbox', { name: /Todo el día/ }))
     fireEvent.change(screen.getByLabelText(/^Fecha de término/), {
       target: { value: '2026-09-12' },
     })
@@ -226,6 +229,34 @@ describe('EventForm', () => {
         endAt: '2026-09-12',
         isAllDay: true,
         startAt: '2026-09-10',
+      }),
+    )
+  })
+
+  it('uses the start date when only an end time is given', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn().mockResolvedValue(undefined)
+
+    render(<EventForm {...defaultProps} onSubmit={onSubmit} />)
+
+    await user.type(screen.getByLabelText(/^Título/), 'Ayudantía')
+    await user.selectOptions(screen.getByLabelText(/^Asignatura/), subject.id)
+    fireEvent.change(screen.getByLabelText(/^Fecha de inicio/), {
+      target: { value: '2026-09-10' },
+    })
+    fireEvent.change(screen.getByLabelText(/^Hora de inicio/), {
+      target: { value: '10:00' },
+    })
+    fireEvent.change(screen.getByLabelText(/^Hora de término/), {
+      target: { value: '11:20' },
+    })
+    await user.click(screen.getByRole('button', { name: 'Guardar evento' }))
+
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        endAt: '2026-09-10T11:20',
+        startAt: '2026-09-10T10:00',
       }),
     )
   })

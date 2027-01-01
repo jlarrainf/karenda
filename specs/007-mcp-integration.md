@@ -29,6 +29,10 @@ exclusivamente en InsForge. Las instrucciones iniciales por harness están en
 `docs/mcp-clients.md`; cada versión de cliente y el flujo OAuth real requieren
 validación antes de anunciar compatibilidad estable.
 
+> Desde la spec 009 la plataforma de destino es Supabase. Donde este documento
+> nombra InsForge Auth, Edge Functions o PostgreSQL, léase su equivalente en
+> Supabase; las reglas de sesión de la sección 5 ya describen el destino.
+
 OAuth usará Authorization Code con PKCE S256, consentimiento de Karenda y
 tokens MCP de corta duración con scopes. InsForge Auth será la identidad y
 sesión de Karenda. El token de InsForge no se entregará al harness ni se usará
@@ -132,8 +136,8 @@ InsForge. PostgreSQL y RLS siguen siendo la fuente de verdad.
    IA. No consulta tablas directamente desde cada tool.
 5. **Persistencia:** clientes/grants, scopes, refresh token MCP protegido,
    expiración, revocación y auditoría mínima. RLS impide que una cuenta consulte
-   o revoque grants de otra. La concesión conserva cifrado solo el access token
-   corto de InsForge y nunca el refresh token de InsForge.
+   o revoque grants de otra. La concesión conserva cifrada una sesión de usuario
+   propia, distinta de la sesión web; ver la sección 5.
 6. **Errores comunes:** códigos MCP estables mapeados desde errores de dominio
    y autenticación, con mensajes españoles accionables y sin stack traces.
 
@@ -173,11 +177,19 @@ documenta el límite y se consulta antes de una excepción.
   grant/usuario y crear el cliente SDK de InsForge en contexto de ese usuario
   para que RLS vuelva a aplicar aislamiento. Ignorar owner_id/user_id aportados
   por argumentos del modelo.
-- La concesión conserva solo el access token corto de InsForge cifrado con
-  AES-GCM y una clave server-side de InsForge. Nunca conserva el refresh token
-  de InsForge, porque competiría con la sesión web y su rotación. Al expirar
-  ese access token, el cliente MCP debe reabrir OAuth en Karenda y volver a
-  autorizar; el refresh token MCP no renueva la sesión InsForge.
+- **Sesión de la concesión (desde la spec 009):** al aprobar el consentimiento,
+  el servidor abre para esa concesión una sesión de Supabase Auth nueva e
+  independiente de la sesión web, sin enviar correos ni pedir contraseña. Su
+  access token y su refresh token se guardan cifrados con AES-GCM y una clave
+  server-side, y nunca se entregan al cliente MCP. El token de la sesión web no
+  se guarda.
+- El servidor renueva esa sesión cuando está por expirar, por lo que la conexión
+  dura mientras el refresh token MCP siga vigente y no obliga a reautorizar cada
+  hora. Si la renovación es rechazada, la llamada responde 401 y el cliente
+  reabre OAuth.
+- Revocar la concesión borra los tokens cifrados y cierra su sesión de Supabase.
+  Cerrar sesión en la web no afecta a las conexiones MCP; cambiar la contraseña
+  puede cerrarlas y exige volver a autorizar.
 - Preferir CIMD si el SDK de cada cliente y runtime lo soporta. DCR requiere
   decisión del spike y controles de metadata, URL, redirect, abuso y tasa.
   Nunca usar redirects wildcard, implicit grant ni bearer en query string.
@@ -502,7 +514,7 @@ Están planificados y requieren evidencia al implementar.
 ## 12. Verificación De Implementación
 
 Durante la implementación local, los helpers y el SDK se verifican con
-`npm run test:mcp`. Al completar el servidor, cada criterio se enlaza a
+`npm run test:functions`. Al completar el servidor, cada criterio se enlaza a
 evidencia en docs/traceability.md:
 
 1. Unitarias: schemas, scopes, fechas, errores, paginación, idempotencia,

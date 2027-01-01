@@ -1,13 +1,20 @@
+import { Link } from 'react-router-dom'
+import { StatusPage } from './StatusPage.tsx'
+
 export function NotFoundPage() {
   return (
-    <main
-      className="mx-auto flex min-h-[60vh] max-w-2xl flex-col items-center justify-center gap-3 px-6 text-center"
-      id="main-content"
+    <StatusPage
+      actions={
+        <Link
+          className="inline-flex min-h-11 items-center justify-center rounded-control bg-brand px-4 text-sm font-medium text-surface transition-colors duration-state hover:bg-brand-strong"
+          to="/calendar"
+        >
+          Ir al calendario
+        </Link>
+      }
+      title="Página no encontrada"
     >
-      <h1 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl">
-        Página no encontrada
-      </h1>
-      <p className="text-ink-muted">La dirección que intentaste visitar no existe.</p>
-    </main>
+      La dirección que intentaste visitar no existe o cambió de lugar.
+    </StatusPage>
   )
 }

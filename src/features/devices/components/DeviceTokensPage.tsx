@@ -1,10 +1,20 @@
 import { useEffect, useState } from 'react'
+import { ActionMenu, type ActionMenuItem } from '../../../components/ui/ActionMenu.tsx'
 import { Button } from '../../../components/ui/Button.tsx'
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog.tsx'
+import { CopyField } from '../../../components/ui/CopyField.tsx'
+import { Disclosure } from '../../../components/ui/Disclosure.tsx'
 import { EmptyState } from '../../../components/ui/EmptyState.tsx'
-import { copyTextToClipboard } from '../../../lib/browser/clipboard.ts'
+import { SwitchField, TextField } from '../../../components/ui/FormField.tsx'
+import { Icon } from '../../../components/ui/Icon.tsx'
+import { Notice } from '../../../components/ui/Notice.tsx'
+import { PageHeader } from '../../../components/ui/PageHeader.tsx'
+import { Sheet, SheetFooter } from '../../../components/ui/Sheet.tsx'
+import { SkeletonRows } from '../../../components/ui/SkeletonRows.tsx'
+import { StatusLabel } from '../../../components/ui/StatusLabel.tsx'
+import { formatDateTime } from '../../../lib/dates/dateLabels.ts'
 import {
-  createDevicePairingCode as createDevicePairingCodeRequest,
+  createDevicePairingCode,
   disableDeviceEventStatus,
   enableDeviceEventStatus,
   listDeviceTokens,
@@ -12,629 +22,479 @@ import {
   revokeDeviceToken,
 } from '../../../services/deviceTokenService.ts'
 import type {
-  CreatedPairingCode,
   CreatedDeviceToken,
-  DeviceTokenScope,
+  CreatedPairingCode,
   DeviceTokenMetadata,
+  DeviceTokenScope,
 } from '../../../types/deviceToken.ts'
+import { PhoneCalendarSyncPanel } from '../../calendar/components/PhoneCalendarSyncPanel.tsx'
 
-type PendingAction =
-  | { kind: 'regenerate'; token: DeviceTokenMetadata }
-  | { kind: 'enable_stats'; token: DeviceTokenMetadata }
-  | { kind: 'enable_event_status'; token: DeviceTokenMetadata }
-  | { kind: 'disable_event_status'; token: DeviceTokenMetadata }
-  | { kind: 'revoke'; token: DeviceTokenMetadata }
-  | null
+type DeviceAction =
+  | 'disable_event_status'
+  | 'enable_event_status'
+  | 'enable_stats'
+  | 'regenerate'
+  | 'revoke'
 
-type CopyStatus = 'idle' | 'copied' | 'error'
+type DeviceStatus = 'active' | 'expired' | 'revoked'
 
-const dateFormatter = new Intl.DateTimeFormat('es-CL', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-})
+const STATUS_LABELS = {
+  active: { label: 'Activo', tone: 'success' },
+  expired: { label: 'Vencido', tone: 'warning' },
+  revoked: { label: 'Revocado', tone: 'neutral' },
+} as const
 
-function formatDate(value: string | null): string {
-  if (!value) {
-    return 'Todavía no usado'
-  }
+const SCOPE_LABELS: Record<string, string> = {
+  'read:snapshot': 'leer el calendario',
+  'write:event_status': 'cambiar el estado de tus eventos',
+  'write:habit_logs': 'registrar hábitos',
+}
+const scopeListFormat = new Intl.ListFormat('es', { type: 'conjunction' })
 
-  const date = new Date(value)
-
-  return Number.isNaN(date.getTime())
-    ? 'Fecha no disponible'
-    : dateFormatter.format(date)
+function describeScopes(scopes: string[]): string {
+  const labels = scopes.map((scope) => SCOPE_LABELS[scope] ?? 'usar otro permiso')
+  return `Puede ${scopeListFormat.format(labels)}.`
 }
 
-function formatScope(scope: string): string {
-  if (scope === 'read:snapshot') return 'Lectura del calendario'
-  if (scope === 'write:habit_logs') return 'Escritura de hábitos desde KOReader'
-  if (scope === 'write:event_status') return 'Cambiar estado de eventos desde InkDesk'
-  return 'Escritura futura'
+const ACTION_DIALOGS: Record<
+  DeviceAction,
+  {
+    confirmLabel: string
+    description: string
+    loadingLabel: string
+    title: string
+    tone: 'danger' | 'primary'
+  }
+> = {
+  disable_event_status: {
+    confirmLabel: 'Retirar permiso',
+    description:
+      'Este dispositivo dejará de cambiar estados de eventos y conservará el permiso de lectura y su token actual.',
+    loadingLabel: 'Retirando permiso…',
+    title: '¿Retirar el permiso de cambio de estado?',
+    tone: 'danger',
+  },
+  enable_event_status: {
+    confirmLabel: 'Permitir cambios de estado',
+    description:
+      'Este dispositivo podrá marcar eventos de tu cuenta como pendientes o completados. No podrá editarlos ni eliminarlos y conservará su token actual.',
+    loadingLabel: 'Aplicando permiso…',
+    title: '¿Permitir cambios de estado?',
+    tone: 'primary',
+  },
+  enable_stats: {
+    confirmLabel: 'Habilitar estadísticas',
+    description:
+      'El token actual será reemplazado por uno con permiso para sincronizar hábitos. Tendrás que copiar el nuevo token a KOReader.',
+    loadingLabel: 'Habilitando…',
+    title: '¿Habilitar estadísticas?',
+    tone: 'primary',
+  },
+  regenerate: {
+    confirmLabel: 'Regenerar token',
+    description:
+      'El token actual dejará de funcionar de inmediato y recibirás uno nuevo para copiar a KOReader.',
+    loadingLabel: 'Regenerando…',
+    title: '¿Regenerar token?',
+    tone: 'danger',
+  },
+  revoke: {
+    confirmLabel: 'Revocar token',
+    description:
+      'El dispositivo dejará de conectarse de inmediato. Esta acción no elimina tus eventos ni tus notas.',
+    loadingLabel: 'Revocando…',
+    title: '¿Revocar token?',
+    tone: 'danger',
+  },
 }
 
-function getTokenStatus(token: DeviceTokenMetadata): {
-  label: string
-  className: string
-} {
-  if (token.revoked_at) {
-    return {
-      className: 'bg-danger-soft text-danger',
-      label: 'Revocado',
-    }
-  }
-
-  if (token.expires_at && new Date(token.expires_at).getTime() <= Date.now()) {
-    return {
-      className: 'bg-warning-soft text-warning',
-      label: 'Expirado',
-    }
-  }
-
-  return {
-    className: 'bg-success-soft text-success',
-    label: 'Activo',
-  }
+function getDeviceStatus(token: DeviceTokenMetadata): DeviceStatus {
+  if (token.revoked_at) return 'revoked'
+  return token.expires_at && new Date(token.expires_at).getTime() <= Date.now()
+    ? 'expired'
+    : 'active'
 }
 
 function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback
 }
 
-function PairingCodePanel({
-  pairingCode,
-  copyStatus,
-  onCopy,
-  onHide,
-}: {
-  pairingCode: CreatedPairingCode
-  copyStatus: CopyStatus
-  onCopy: () => Promise<void>
-  onHide: () => void
-}) {
-  return (
-    <aside
-      aria-labelledby="device-pairing-code-title"
-      className="rounded-panel border border-brand/30 bg-brand-soft p-5 sm:p-6"
-    >
-      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-brand">
-        Emparejamiento pendiente
-      </p>
-      <h2
-        className="mt-2 text-xl font-bold tracking-tight text-ink"
-        id="device-pairing-code-title"
-      >
-        Código para KOReader
-      </h2>
-      <p className="mt-2 max-w-2xl text-sm leading-6 text-ink-muted">
-        En KOReader abre <strong>Karenda &gt; Vincular dispositivo</strong> y escribe
-        este código. No se guarda en la web ni en el Kindle y solo puede usarse una vez.
-      </p>
-      <code className="mt-5 block select-all rounded-control border border-brand/30 bg-surface px-3 py-4 text-center text-3xl font-bold tracking-[0.35em] text-brand">
-        {pairingCode.pairing_code}
-      </code>
-      <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-        <Button onClick={() => void onCopy()} variant="secondary">
-          Copiar código
-        </Button>
-        <Button onClick={onHide} variant="ghost">
-          Ocultar código
-        </Button>
-      </div>
-      <p aria-live="polite" className="mt-3 text-sm text-ink-muted">
-        {copyStatus === 'copied'
-          ? 'Código copiado al portapapeles.'
-          : copyStatus === 'error'
-            ? 'No se pudo copiar automáticamente. Selecciónalo y cópialo manualmente.'
-            : `Vence el ${formatDate(pairingCode.expires_at)}.`}
-      </p>
-    </aside>
-  )
+function getDeviceActions(token: DeviceTokenMetadata): DeviceAction[] {
+  const isActive = getDeviceStatus(token) === 'active'
+
+  return [
+    ...(isActive
+      ? [
+          token.scopes.includes('write:event_status')
+            ? ('disable_event_status' as const)
+            : ('enable_event_status' as const),
+        ]
+      : []),
+    ...(token.scopes.includes('write:habit_logs') ? [] : ['enable_stats' as const]),
+    'regenerate',
+    ...(isActive ? ['revoke' as const] : []),
+  ]
 }
 
-function TokenSecretPanel({
-  createdToken,
-  copyStatus,
-  onCopy,
-  onHide,
-}: {
-  createdToken: CreatedDeviceToken
-  copyStatus: CopyStatus
-  onCopy: () => Promise<void>
-  onHide: () => void
-}) {
-  return (
-    <aside
-      aria-labelledby="device-token-secret-title"
-      className="rounded-panel border border-warning/30 bg-warning-soft p-5 sm:p-6"
-    >
-      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-warning">
-        Copia manual requerida
-      </p>
-      <h2
-        className="mt-2 text-xl font-bold tracking-tight text-ink"
-        id="device-token-secret-title"
-      >
-        Token listo para KOReader
-      </h2>
-      <p className="mt-2 text-sm leading-6 text-ink-muted">
-        Guárdalo ahora en la configuración del plugin. Karenda no volverá a mostrar este
-        secreto.
-      </p>
-      <code className="mt-4 block select-all break-all rounded-control border border-warning/30 bg-surface px-3 py-3 text-sm leading-6 text-ink">
-        {createdToken.token}
-      </code>
-      <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-        <Button onClick={() => void onCopy()} variant="secondary">
-          Copiar token
-        </Button>
-        <Button onClick={onHide} variant="ghost">
-          Ocultar token
-        </Button>
-      </div>
-      <p aria-live="polite" className="mt-3 text-sm text-ink-muted">
-        {copyStatus === 'copied'
-          ? 'Token copiado al portapapeles.'
-          : copyStatus === 'error'
-            ? 'No se pudo copiar automáticamente. Selecciónalo y cópialo manualmente.'
-            : 'El token solo se conserva mientras esta página permanezca abierta.'}
-      </p>
-    </aside>
-  )
-}
-
-function DeviceTokenRow({
+function DeviceRow({
+  onSelectAction,
   token,
-  onRegenerate,
-  onEnableStats,
-  onEnableEventStatus,
-  onDisableEventStatus,
-  onRevoke,
 }: {
+  onSelectAction: (action: DeviceAction) => void
   token: DeviceTokenMetadata
-  onRegenerate: () => void
-  onEnableStats?: () => void
-  onEnableEventStatus?: () => void
-  onDisableEventStatus?: () => void
-  onRevoke: () => void
 }) {
-  const status = getTokenStatus(token)
-  const isActive = status.label === 'Activo'
+  const status = STATUS_LABELS[getDeviceStatus(token)]
+  const items = getDeviceActions(token).map(
+    (action): ActionMenuItem => ({
+      label: ACTION_DIALOGS[action].confirmLabel,
+      onSelect: () => onSelectAction(action),
+      tone: action === 'revoke' ? 'danger' : 'default',
+    }),
+  )
 
   return (
-    <li className="flex flex-col gap-4 border-t border-border px-5 py-5 first:border-t-0 sm:px-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="break-words text-base font-semibold text-ink">
-              {token.label}
-            </h3>
-            <span
-              className={`rounded-full px-2.5 py-1 text-xs font-semibold ${status.className}`}
-            >
-              {status.label}
-            </span>
-          </div>
-          <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm text-ink-muted sm:grid-cols-2">
-            <div>
-              <dt className="inline font-semibold text-ink">Creado: </dt>
-              <dd className="inline">{formatDate(token.created_at)}</dd>
-            </div>
-            <div>
-              <dt className="inline font-semibold text-ink">Último uso: </dt>
-              <dd className="inline">{formatDate(token.last_used_at)}</dd>
-            </div>
-            <div className="sm:col-span-2">
-              <dt className="inline font-semibold text-ink">Permisos: </dt>
-              <dd className="inline">{token.scopes.map(formatScope).join(', ')}</dd>
-            </div>
-          </dl>
+    <li className="flex items-start gap-3 px-4 py-4 sm:gap-4 sm:px-5">
+      <span
+        aria-hidden="true"
+        className="grid size-12 shrink-0 place-items-center rounded-tile bg-surface-subtle text-ink-muted"
+      >
+        <Icon name="device" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <h3 className="break-words text-base font-medium leading-6 text-ink">
+            {token.label}
+          </h3>
+          <StatusLabel tone={status.tone}>{status.label}</StatusLabel>
         </div>
-        <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
-          {onEnableStats ? (
-            <Button onClick={onEnableStats} variant="secondary">
-              Habilitar estadísticas
-            </Button>
-          ) : null}
-          {onDisableEventStatus ? (
-            <Button onClick={onDisableEventStatus} variant="secondary">
-              Retirar permiso
-            </Button>
-          ) : null}
-          {onEnableEventStatus ? (
-            <Button onClick={onEnableEventStatus} variant="secondary">
-              Permitir cambios de estado
-            </Button>
-          ) : null}
-          <Button onClick={onRegenerate} variant="secondary">
-            Regenerar token
-          </Button>
-          {isActive ? (
-            <Button
-              onClick={onRevoke}
-              variant="ghost"
-              className="text-danger hover:bg-danger-soft"
-            >
-              Revocar token
-            </Button>
-          ) : null}
-        </div>
+        <p className="mt-0.5 text-sm leading-6 text-ink-muted">
+          {describeScopes(token.scopes)}
+        </p>
+        <p className="text-sm leading-6 text-ink-muted">
+          {token.last_used_at
+            ? `Último uso ${formatDateTime(token.last_used_at)}`
+            : 'Todavía no se ha usado'}
+          . Creado {formatDateTime(token.created_at)}.
+        </p>
       </div>
+      <ActionMenu items={items} label={`Acciones de ${token.label}`} />
     </li>
   )
 }
 
-export function DeviceTokensPage() {
-  const [tokens, setTokens] = useState<DeviceTokenMetadata[]>([])
-  const [isLoaded, setIsLoaded] = useState(false)
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+function ConnectDeviceSheet({
+  onClose,
+  onCreated,
+}: {
+  onClose: () => void
+  onCreated: () => void
+}) {
   const [label, setLabel] = useState('Kindle')
   const [includeStats, setIncludeStats] = useState(false)
+  const [labelError, setLabelError] = useState<string | undefined>()
+  const [requestError, setRequestError] = useState<string | null>(null)
   const [isCreating, setIsCreating] = useState(false)
-  const [createdPairingCode, setCreatedPairingCode] =
-    useState<CreatedPairingCode | null>(null)
-  const [pairingCopyStatus, setPairingCopyStatus] = useState<CopyStatus>('idle')
-  const [createdToken, setCreatedToken] = useState<CreatedDeviceToken | null>(null)
-  const [copyStatus, setCopyStatus] = useState<CopyStatus>('idle')
-  const [pendingAction, setPendingAction] = useState<PendingAction>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
-  const [isActionLoading, setIsActionLoading] = useState(false)
-
-  const loadTokens = async () => {
-    setIsLoading(true)
-    setError(null)
-
-    try {
-      setTokens(await listDeviceTokens())
-      setIsLoaded(true)
-    } catch (loadError) {
-      setError(getErrorMessage(loadError, 'No se pudieron cargar los dispositivos.'))
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    const timeoutId = window.setTimeout(() => {
-      void loadTokens()
-    }, 0)
-
-    return () => window.clearTimeout(timeoutId)
-  }, [])
+  const [pairingCode, setPairingCode] = useState<CreatedPairingCode | null>(null)
 
   const handleCreate = async () => {
     const normalizedLabel = label.trim()
 
     if (!normalizedLabel) {
-      setError('Escribe un nombre para identificar el dispositivo.')
+      setLabelError('Escribe un nombre para identificar el dispositivo.')
       return
     }
 
     setIsCreating(true)
-    setError(null)
+    setRequestError(null)
 
     try {
-      const result = await createDevicePairingCodeRequest(
-        normalizedLabel,
-        includeStats ? ['read:snapshot', 'write:habit_logs'] : ['read:snapshot'],
+      setPairingCode(
+        await createDevicePairingCode(
+          normalizedLabel,
+          includeStats ? ['read:snapshot', 'write:habit_logs'] : ['read:snapshot'],
+        ),
       )
-      setCreatedPairingCode(result)
-      setPairingCopyStatus('idle')
-      setCreatedToken(null)
-      setLabel(normalizedLabel)
-      await loadTokens()
-    } catch (createError) {
-      setError(
-        getErrorMessage(createError, 'No se pudo generar el código de emparejamiento.'),
+      onCreated()
+    } catch (error) {
+      setRequestError(
+        getErrorMessage(error, 'No se pudo generar el código de emparejamiento.'),
       )
     } finally {
       setIsCreating(false)
     }
   }
 
-  const handlePairingCopy = async () => {
-    if (!createdPairingCode) {
-      setPairingCopyStatus('error')
-      return
-    }
+  if (pairingCode) {
+    return (
+      <Sheet onClose={onClose} title="Código para KOReader">
+        <ol className="mb-5 mt-2 list-decimal space-y-1.5 pl-5 text-sm leading-6 text-ink-muted marker:font-medium marker:text-ink">
+          <li>
+            En el dispositivo abre{' '}
+            <strong className="font-medium text-ink">Karenda &gt; Vincular dispositivo</strong>.
+          </li>
+          <li>Escribe este código. Solo puede usarse una vez.</li>
+        </ol>
+        <CopyField
+          copiedMessage="Código copiado al portapapeles."
+          copyLabel="Copiar código"
+          hint={`Vence ${formatDateTime(pairingCode.expires_at)}.`}
+          size="code"
+          value={pairingCode.pairing_code}
+        />
+        <SheetFooter>
+          <Button onClick={onClose}>Listo</Button>
+        </SheetFooter>
+      </Sheet>
+    )
+  }
+
+  return (
+    <Sheet onClose={onClose} title="Conectar dispositivo">
+      <form
+        className="space-y-5"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault()
+          void handleCreate()
+        }}
+      >
+        <p className="text-sm leading-6 text-ink-muted">
+          Karenda genera un código de seis dígitos para vincular KOReader o InkDesk sin
+          escribir tu correo ni tu contraseña.
+        </p>
+        {requestError ? <Notice tone="danger">{requestError}</Notice> : null}
+        <TextField
+          autoComplete="off"
+          data-initial-focus
+          error={labelError}
+          hint="Por ejemplo, InkDesk o Kindle de estudio."
+          id="device-label"
+          label="Nombre del dispositivo"
+          maxLength={120}
+          onChange={(event) => {
+            setLabelError(undefined)
+            setLabel(event.target.value)
+          }}
+          value={label}
+        />
+        <SwitchField
+          checked={includeStats}
+          hint="Permite enviar páginas, tiempo, libros terminados y Anki."
+          id="device-include-stats"
+          label="Sincronizar estadísticas y hábitos"
+          onChange={(event) => setIncludeStats(event.target.checked)}
+        />
+        <SheetFooter>
+          <Button disabled={isCreating} onClick={onClose} variant="ghost">
+            Cancelar
+          </Button>
+          <Button isLoading={isCreating} loadingLabel="Generando…" type="submit">
+            Generar código
+          </Button>
+        </SheetFooter>
+      </form>
+    </Sheet>
+  )
+}
+
+export function DeviceTokensPage() {
+  const [tokens, setTokens] = useState<DeviceTokenMetadata[]>([])
+  const [isLoaded, setIsLoaded] = useState(false)
+  const [isLoading, setIsLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
+  const [isConnecting, setIsConnecting] = useState(false)
+  const [createdToken, setCreatedToken] = useState<CreatedDeviceToken | null>(null)
+  const [pendingAction, setPendingAction] = useState<{
+    kind: DeviceAction
+    token: DeviceTokenMetadata
+  } | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [isActionLoading, setIsActionLoading] = useState(false)
+  const revokedTokens = tokens.filter((token) => getDeviceStatus(token) === 'revoked')
+  const currentTokens = tokens.filter((token) => getDeviceStatus(token) !== 'revoked')
+
+  const loadTokens = async () => {
+    setIsLoading(true)
+    setLoadError(null)
 
     try {
-      await copyTextToClipboard(createdPairingCode.pairing_code)
-      setPairingCopyStatus('copied')
-    } catch {
-      setPairingCopyStatus('error')
+      setTokens(await listDeviceTokens())
+      setIsLoaded(true)
+    } catch (error) {
+      setLoadError(getErrorMessage(error, 'No se pudieron cargar los dispositivos.'))
+    } finally {
+      setIsLoading(false)
     }
   }
 
-  const handleCopy = async () => {
-    if (!createdToken) {
-      setCopyStatus('error')
-      return
-    }
-
-    try {
-      await copyTextToClipboard(createdToken.token)
-      setCopyStatus('copied')
-    } catch {
-      setCopyStatus('error')
-    }
-  }
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => void loadTokens(), 0)
+    return () => window.clearTimeout(timeoutId)
+  }, [])
 
   const handleConfirmAction = async () => {
-    if (!pendingAction) {
-      return
-    }
+    if (!pendingAction) return
 
+    const { kind, token } = pendingAction
     setIsActionLoading(true)
     setActionError(null)
+    setMessage(null)
 
     try {
-      if (pendingAction.kind === 'revoke') {
-        await revokeDeviceToken(pendingAction.token.id)
-      } else if (pendingAction.kind === 'enable_event_status') {
-        await enableDeviceEventStatus(pendingAction.token.id)
-      } else if (pendingAction.kind === 'disable_event_status') {
-        await disableDeviceEventStatus(pendingAction.token.id)
+      if (kind === 'revoke') {
+        await revokeDeviceToken(token.id)
+        setMessage(`${token.label} ya no puede conectarse a Karenda.`)
+      } else if (kind === 'enable_event_status') {
+        await enableDeviceEventStatus(token.id)
+        setMessage(`${token.label} ya puede cambiar el estado de tus eventos.`)
+      } else if (kind === 'disable_event_status') {
+        await disableDeviceEventStatus(token.id)
+        setMessage(`${token.label} ya no puede cambiar el estado de tus eventos.`)
       } else {
-        const scopes: DeviceTokenScope[] = pendingAction.kind === 'enable_stats'
-          ? Array.from(
-              new Set<DeviceTokenScope>([
-                ...pendingAction.token.scopes,
-                'write:habit_logs',
-              ]),
-            )
-          : pendingAction.token.scopes
-        const result = await regenerateDeviceToken(
-          pendingAction.token.id,
-          pendingAction.token.label,
-          scopes,
-        )
-        setCreatedToken(result)
-        setCopyStatus('idle')
+        const scopes: DeviceTokenScope[] =
+          kind === 'enable_stats'
+            ? Array.from(new Set<DeviceTokenScope>([...token.scopes, 'write:habit_logs']))
+            : token.scopes
+        setCreatedToken(await regenerateDeviceToken(token.id, token.label, scopes))
       }
 
       setPendingAction(null)
       await loadTokens()
-    } catch (actionErrorValue) {
-      setActionError(
-        getErrorMessage(actionErrorValue, 'No se pudo completar la operación.'),
-      )
+    } catch (error) {
+      setActionError(getErrorMessage(error, 'No se pudo completar la operación.'))
     } finally {
       setIsActionLoading(false)
     }
   }
 
-  const confirmationIsRegeneration =
-    pendingAction?.kind === 'regenerate' || pendingAction?.kind === 'enable_stats'
-  const confirmationEnablesStats = pendingAction?.kind === 'enable_stats'
-  const confirmationEnablesEventStatus = pendingAction?.kind === 'enable_event_status'
-  const confirmationDisablesEventStatus = pendingAction?.kind === 'disable_event_status'
+  const renderRows = (rows: DeviceTokenMetadata[]) => (
+    <ul className="divide-y divide-border">
+      {rows.map((token) => (
+        <DeviceRow
+          key={token.id}
+          onSelectAction={(kind) => {
+            setActionError(null)
+            setPendingAction({ kind, token })
+          }}
+          token={token}
+        />
+      ))}
+    </ul>
+  )
+
+  const renderList = () => {
+    if (!isLoaded && isLoading) return <SkeletonRows label="Cargando dispositivos" />
+
+    if (!isLoaded) {
+      return (
+        <EmptyState
+          action={
+            <Button onClick={() => void loadTokens()} variant="secondary">
+              Intentar nuevamente
+            </Button>
+          }
+          description={loadError ?? 'Vuelve a intentarlo en un momento.'}
+          title="No pudimos cargar tus dispositivos"
+        />
+      )
+    }
+
+    return currentTokens.length > 0 ? (
+      renderRows(currentTokens)
+    ) : (
+      <EmptyState
+        action={
+          <Button icon="plus" onClick={() => setIsConnecting(true)}>
+            Conectar dispositivo
+          </Button>
+        }
+        description="Lleva tu calendario a un Kindle con KOReader sin usar tu contraseña."
+        title="No tienes dispositivos conectados"
+      />
+    )
+  }
+
+  const dialog = pendingAction ? ACTION_DIALOGS[pendingAction.kind] : null
 
   return (
-    <section aria-labelledby="device-tokens-title" className="space-y-8">
-      <header className="flex flex-col gap-4 border-b border-border pb-6">
-        <div>
-          <h1
-            className="text-3xl font-bold tracking-tight text-ink sm:text-4xl"
-            id="device-tokens-title"
+    <section aria-labelledby="device-tokens-title" className="mx-auto max-w-4xl space-y-5">
+      <PageHeader
+        actions={
+          <Button
+            aria-label="Conectar dispositivo"
+            icon="plus"
+            onClick={() => setIsConnecting(true)}
           >
-            Dispositivos
-          </h1>
-          <p className="mt-3 max-w-2xl text-base leading-7 text-ink-muted">
-            Conecta KOReader e InkDesk a tu calendario sin compartir tu sesión de Karenda.
-          </p>
-        </div>
-      </header>
+            Conectar<span className="-ml-1 max-sm:hidden"> dispositivo</span>
+          </Button>
+        }
+        description="KOReader e InkDesk muestran tu calendario sin compartir tu sesión de Karenda."
+        title="Dispositivos"
+        titleId="device-tokens-title"
+      />
 
-      {error ? (
-        <div
-          aria-live="assertive"
-          className="rounded-control border border-danger/30 bg-danger-soft px-4 py-3 text-sm leading-6 text-danger"
-          role="alert"
-        >
-          {error}
-        </div>
-      ) : null}
-
-      {createdPairingCode ? (
-        <PairingCodePanel
-          copyStatus={pairingCopyStatus}
-          onCopy={handlePairingCopy}
-          onHide={() => setCreatedPairingCode(null)}
-          pairingCode={createdPairingCode}
-        />
-      ) : null}
+      {isLoaded && loadError ? <Notice tone="danger">{loadError}</Notice> : null}
+      {message ? <Notice tone="success">{message}</Notice> : null}
 
       {createdToken ? (
-        <TokenSecretPanel
-          copyStatus={copyStatus}
-          createdToken={createdToken}
-          onCopy={handleCopy}
-          onHide={() => setCreatedToken(null)}
-        />
+        <aside
+          aria-labelledby="device-token-secret-title"
+          className="rounded-panel bg-warning-soft p-5"
+        >
+          <h2 className="text-base font-semibold text-ink" id="device-token-secret-title">
+            Token listo para KOReader
+          </h2>
+          <p className="mb-4 mt-1 max-w-[65ch] text-sm leading-6 text-ink">
+            Guárdalo ahora en la configuración del plugin: Karenda no volverá a mostrarlo.
+          </p>
+          <CopyField
+            copiedMessage="Token copiado al portapapeles."
+            copyLabel="Copiar token"
+            key={createdToken.token}
+            value={createdToken.token}
+          />
+          <Button
+            className="-ml-4 mt-1"
+            onClick={() => setCreatedToken(null)}
+            variant="ghost"
+          >
+            Ocultar token
+          </Button>
+        </aside>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(18rem,0.7fr)_minmax(0,1.3fr)]">
-        <section
-          aria-labelledby="add-device-title"
-          className="h-fit rounded-panel border border-border bg-surface p-5 sm:p-6"
-        >
-          <h2
-            className="text-xl font-bold tracking-tight text-ink"
-            id="add-device-title"
-          >
-            Conectar dispositivo
-          </h2>
-          <p className="mt-2 text-sm leading-6 text-ink-muted">
-            Genera un código de seis dígitos para vincular KOReader o InkDesk sin
-            copiar un token largo.
-          </p>
-          <form
-            className="mt-6 space-y-5"
-            onSubmit={(event) => {
-              event.preventDefault()
-              void handleCreate()
-            }}
-          >
-            <div>
-              <label
-                className="block text-sm font-semibold text-ink"
-                htmlFor="device-label"
-              >
-                Nombre del dispositivo
-              </label>
-              <input
-                className="mt-2 block min-h-11 w-full rounded-control border border-border bg-surface px-3 text-sm text-ink outline-none transition-colors focus:border-focus focus:ring-4 focus:ring-brand-soft"
-                id="device-label"
-                maxLength={120}
-                onChange={(event) => setLabel(event.target.value)}
-                value={label}
-              />
-              <p className="mt-2 text-xs leading-5 text-ink-muted">
-                Ejemplo: InkDesk o Kindle de estudio. Los permisos de escritura se habilitan después.
-              </p>
-            </div>
-            <label className="flex items-start gap-3 text-sm leading-6 text-ink">
-              <input
-                checked={includeStats}
-                className="mt-1 size-4 accent-brand"
-                onChange={(event) => setIncludeStats(event.target.checked)}
-                type="checkbox"
-              />
-              <span>
-                <span className="font-semibold">Sincronizar estadísticas y hábitos</span>
-                <span className="block text-xs text-ink-muted">
-                  Permite que un dispositivo compatible envíe páginas, tiempo, libros terminados y Anki.
-                </span>
-              </span>
-            </label>
-            <Button isLoading={isCreating} loadingLabel="Generando…" type="submit">
-              Generar código
-            </Button>
-          </form>
-        </section>
-
-        <section
-          aria-busy={isLoading && !isLoaded}
-          aria-labelledby="device-list-title"
-          className="overflow-hidden rounded-panel border border-border bg-surface"
-        >
-          <div className="flex flex-col gap-1 border-b border-border px-5 py-4 sm:px-6">
-            <h2 className="font-semibold text-ink" id="device-list-title">
-              Tus dispositivos
-            </h2>
-            <p className="text-sm text-ink-muted">
-              {tokens.length} {tokens.length === 1 ? 'dispositivo' : 'dispositivos'}
-            </p>
-          </div>
-          {!isLoaded && isLoading ? (
-            <div aria-live="polite" className="space-y-3 px-5 py-8 sm:px-6">
-              <p className="text-sm text-ink-muted">Cargando dispositivos…</p>
-              <div className="h-16 animate-pulse rounded-control bg-surface-subtle" />
-              <div className="h-16 animate-pulse rounded-control bg-surface-subtle" />
-            </div>
-          ) : null}
-          {!isLoaded && !isLoading && error ? (
-            <div className="px-5 py-8 sm:px-6">
-              <p className="text-sm leading-6 text-ink-muted">
-                No pudimos cargar la lista de dispositivos.
-              </p>
-              <Button
-                className="mt-4"
-                onClick={() => void loadTokens()}
-                variant="secondary"
-              >
-                Intentar nuevamente
-              </Button>
-            </div>
-          ) : null}
-          {isLoaded && tokens.length === 0 ? (
-            <EmptyState
-              description="Genera un código para conectar tu primer dispositivo sin usar tus credenciales de Karenda."
-              title="Todavía no tienes dispositivos"
-            />
-          ) : null}
-          {isLoaded && tokens.length > 0 ? (
-            <ul>
-              {tokens.map((token) => (
-                <DeviceTokenRow
-                  key={token.id}
-                  onRegenerate={() => {
-                    setActionError(null)
-                    setPendingAction({ kind: 'regenerate', token })
-                  }}
-                  onEnableStats={
-                    token.scopes.includes('write:habit_logs')
-                      ? undefined
-                      : () => {
-                          setActionError(null)
-                          setPendingAction({ kind: 'enable_stats', token })
-                      }
-                  }
-                  onEnableEventStatus={
-                    token.scopes.includes('write:event_status') ||
-                    getTokenStatus(token).label !== 'Activo'
-                      ? undefined
-                      : () => {
-                          setActionError(null)
-                          setPendingAction({ kind: 'enable_event_status', token })
-                        }
-                  }
-                  onDisableEventStatus={
-                    token.scopes.includes('write:event_status') &&
-                    getTokenStatus(token).label === 'Activo'
-                      ? () => {
-                          setActionError(null)
-                          setPendingAction({ kind: 'disable_event_status', token })
-                        }
-                      : undefined
-                  }
-                  onRevoke={() => {
-                    setActionError(null)
-                    setPendingAction({ kind: 'revoke', token })
-                  }}
-                  token={token}
-                />
-              ))}
-            </ul>
-          ) : null}
-        </section>
+      <div className="overflow-hidden rounded-panel border border-border bg-surface">
+        {renderList()}
       </div>
 
+      {revokedTokens.length > 0 ? (
+        <Disclosure
+          description="Ya no pueden conectarse a tu cuenta."
+          title={`Dispositivos revocados (${revokedTokens.length})`}
+        >
+          <div className="border-t border-border">{renderRows(revokedTokens)}</div>
+        </Disclosure>
+      ) : null}
+
+      <PhoneCalendarSyncPanel />
+
+      {isConnecting ? (
+        <ConnectDeviceSheet
+          onClose={() => setIsConnecting(false)}
+          onCreated={() => {
+            setCreatedToken(null)
+            setMessage(null)
+            void loadTokens()
+          }}
+        />
+      ) : null}
       <ConfirmDialog
-        confirmLabel={
-          confirmationEnablesStats
-            ? 'Habilitar estadísticas'
-            : confirmationEnablesEventStatus
-              ? 'Permitir cambios de estado'
-              : confirmationDisablesEventStatus
-                ? 'Retirar permiso'
-                : confirmationIsRegeneration
-                  ? 'Regenerar token'
-                  : 'Revocar token'
-        }
-        description={
-          confirmationDisablesEventStatus
-            ? 'Este dispositivo dejará de cambiar estados de eventos y conservará el permiso de lectura y su token actual.'
-            : confirmationEnablesEventStatus
-              ? 'Este dispositivo podrá marcar eventos de tu cuenta como pendientes o completados. No podrá editarlos ni eliminarlos y conservará su token actual.'
-              : confirmationIsRegeneration
-                ? confirmationEnablesStats
-                  ? 'El token actual será reemplazado por uno con permiso para sincronizar hábitos. Tendrás que copiar el nuevo secreto a KOReader.'
-                  : 'El token actual dejará de funcionar inmediatamente y recibirás un secreto nuevo para copiar a KOReader.'
-                : 'El token dejará de funcionar inmediatamente. Esta acción no elimina tus eventos ni tus notas.'
-        }
+        confirmLabel={dialog?.confirmLabel}
+        description={dialog?.description ?? ''}
         error={actionError}
         isLoading={isActionLoading}
-        loadingLabel={
-          confirmationDisablesEventStatus
-            ? 'Retirando permiso…'
-            : confirmationEnablesEventStatus
-              ? 'Aplicando permiso…'
-              : confirmationIsRegeneration
-                ? 'Regenerando…'
-                : 'Revocando…'
-        }
+        loadingLabel={dialog?.loadingLabel}
         onCancel={() => {
           if (!isActionLoading) {
             setActionError(null)
@@ -643,15 +503,8 @@ export function DeviceTokensPage() {
         }}
         onConfirm={handleConfirmAction}
         open={pendingAction !== null}
-        title={
-          confirmationDisablesEventStatus
-            ? '¿Retirar el permiso de cambio de estado?'
-            : confirmationEnablesEventStatus
-              ? '¿Permitir cambios de estado?'
-              : confirmationIsRegeneration
-                ? '¿Regenerar token?'
-                : '¿Revocar token?'
-        }
+        title={dialog?.title ?? ''}
+        tone={dialog?.tone}
       />
     </section>
   )

@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button } from '../../../components/ui/Button.tsx'
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog.tsx'
+import { ColorDot } from '../../../components/ui/ColorTile.tsx'
 import { EmptyState } from '../../../components/ui/EmptyState.tsx'
+import { Notice } from '../../../components/ui/Notice.tsx'
+import { PageHeader } from '../../../components/ui/PageHeader.tsx'
+import { SkeletonRows } from '../../../components/ui/SkeletonRows.tsx'
+import { StatusLabel } from '../../../components/ui/StatusLabel.tsx'
+import { NEUTRAL_ITEM_COLOR } from '../../../lib/color/color.ts'
+import { formatDateTime } from '../../../lib/dates/dateLabels.ts'
 import {
   applyCanvasReview,
   connectCanvas,
@@ -28,11 +35,6 @@ import {
   isCanvasOnlyDescription,
 } from '../../../lib/canvas/reconciliation.ts'
 
-const dateFormatter = new Intl.DateTimeFormat('es-CL', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-})
-
 const activityOptions: Array<[AcademicActivityType, string]> = [
   ['control', 'Control'],
   ['assignment', 'Tarea'],
@@ -58,7 +60,7 @@ const reviewLabels: Record<CanvasReviewItem['reviewKind'], string> = {
 function formatDate(value: string | null): string {
   if (!value) return 'No disponible'
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? 'No disponible' : dateFormatter.format(date)
+  return Number.isNaN(date.getTime()) ? 'No disponible' : formatDateTime(value)
 }
 
 function text(value: unknown): string {
@@ -77,11 +79,14 @@ function proposedEvent(review: CanvasReviewItem): Record<string, unknown> {
   return Object.keys(changes).length > 0 ? changes : Object.keys(remote).length > 0 ? remote : review.proposedData
 }
 
-function statusMeta(connection: CanvasConnection): { label: string; className: string } {
-  if (connection.status === 'connected') return { label: 'Conectado', className: 'bg-success-soft text-success' }
-  if (connection.status === 'expired') return { label: 'Requiere reconexión', className: 'bg-warning-soft text-warning' }
-  if (connection.status === 'error') return { label: 'Con atención pendiente', className: 'bg-danger-soft text-danger' }
-  return { label: 'Desconectado', className: 'bg-surface-strong text-ink-muted' }
+function statusMeta(connection: CanvasConnection): {
+  label: string
+  tone: 'danger' | 'neutral' | 'success' | 'warning'
+} {
+  if (connection.status === 'connected') return { label: 'Conectado', tone: 'success' }
+  if (connection.status === 'expired') return { label: 'Requiere reconexión', tone: 'warning' }
+  if (connection.status === 'error') return { label: 'Con atención pendiente', tone: 'danger' }
+  return { label: 'Desconectado', tone: 'neutral' }
 }
 
 function defaultExpiry(): string {
@@ -91,7 +96,7 @@ function defaultExpiry(): string {
 }
 
 function fieldClassName() {
-  return 'min-h-11 w-full rounded-control border border-border-strong bg-surface px-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-4 focus:ring-brand-soft'
+  return 'field-control'
 }
 
 function CourseMappingCard({
@@ -114,27 +119,26 @@ function CourseMappingCard({
 
   return (
     <article className="rounded-panel border border-border bg-surface p-5 sm:p-6">
-      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-brand">Curso de Canvas</p>
-      <h3 className="mt-2 text-lg font-bold text-ink">{review.title}</h3>
+      <h3 className="text-base font-semibold text-ink">{review.title}</h3>
       {text(proposal.term_name) ? <p className="mt-1 text-sm text-ink-muted">{text(proposal.term_name)}</p> : null}
 
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
-        <fieldset className="space-y-3 rounded-control border border-border p-4">
-          <legend className="px-1 text-sm font-semibold text-ink">Vincular con una asignatura existente</legend>
-          <label className="block text-sm font-medium text-ink-muted" htmlFor={`subject-${review.id}`}>
+        <fieldset className="space-y-3">
+          <legend className="mb-3 text-sm font-semibold text-ink">Vincular con una asignatura existente</legend>
+          <label className="block text-sm font-medium text-ink" htmlFor={`subject-${review.id}`}>
             Asignatura
           </label>
           <select className={fieldClassName()} id={`subject-${review.id}`} onChange={(event) => setSubjectId(event.target.value)} value={subjectId}>
             {subjects.length === 0 ? <option value="">No hay asignaturas creadas</option> : null}
-            {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name} · {subject.code}</option>)}
+            {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name} ({subject.code})</option>)}
           </select>
           <Button disabled={!subjectId || isBusy} onClick={() => void onApply(review, 'link_existing', subjectId)} variant="secondary">
             Vincular con existente
           </Button>
         </fieldset>
 
-        <fieldset className="space-y-3 rounded-control border border-border p-4">
-          <legend className="px-1 text-sm font-semibold text-ink">Crear una asignatura</legend>
+        <fieldset className="space-y-3">
+          <legend className="mb-3 text-sm font-semibold text-ink">Crear una asignatura</legend>
           <label className="block text-sm text-ink-muted">Nombre<input className={`${fieldClassName()} mt-1`} maxLength={160} onChange={(event) => setName(event.target.value)} value={name} /></label>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-sm text-ink-muted">Código<input className={`${fieldClassName()} mt-1`} maxLength={40} onChange={(event) => setCode(event.target.value)} value={code} /></label>
@@ -153,9 +157,9 @@ function CourseMappingCard({
 
 function EventSummary({ event }: { event: CalendarEvent }) {
   return (
-    <div className="rounded-control border border-border bg-surface-subtle p-3 text-sm">
-      <p className="font-semibold text-ink">{event.title}</p>
-      <p className="mt-1 text-ink-muted">{formatDate(event.startAt)}{event.location ? ` · ${event.location}` : ''}</p>
+    <div className="rounded-control bg-surface-subtle p-3.5 text-sm leading-6">
+      <p className="font-medium text-ink">{event.title}</p>
+      <p className="mt-1 text-ink-muted">{formatDate(event.startAt)}{event.location ? `, ${event.location}` : ''}</p>
       {event.description ? <p className="mt-2 line-clamp-3 whitespace-pre-wrap text-ink-muted">{event.description}</p> : null}
     </div>
   )
@@ -201,55 +205,54 @@ function ReviewCard({
   return (
     <article
       className="rounded-panel border border-border bg-surface p-5 sm:p-6"
-      style={subjectColor ? { borderLeftColor: subjectColor, borderLeftWidth: '4px' } : undefined}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-brand">{reviewLabels[review.reviewKind]}</p>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <h3 className="text-lg font-bold text-ink">{review.title}</h3>
-            {assessmentCode ? <span className="rounded-full bg-surface-strong px-2 py-1 text-xs font-semibold text-ink-muted">{assessmentCode}</span> : null}
+          <p className="text-sm text-ink-muted">{reviewLabels[review.reviewKind]}</p>
+          <div className="mt-0.5 flex flex-wrap items-center gap-2.5">
+            <h3 className="text-base font-semibold text-ink">{review.title}</h3>
+            {assessmentCode ? <StatusLabel tone="neutral">{assessmentCode}</StatusLabel> : null}
           </div>
           {subjectName ? (
-            <p className="mt-2 inline-flex items-center gap-2 text-sm font-medium text-ink-muted">
-              <span aria-hidden="true" className="size-3 rounded-full" style={{ backgroundColor: subjectColor }} />
+            <p className="mt-1 inline-flex items-center gap-2 text-sm text-ink-muted">
+              <ColorDot color={subjectColor ?? NEUTRAL_ITEM_COLOR} />
               <span>Asignatura: {subjectName}</span>
             </p>
           ) : null}
         </div>
-        {review.sourceUrl ? <a className="text-sm font-semibold text-brand underline-offset-4 hover:underline" href={review.sourceUrl} rel="noreferrer" target="_blank">Abrir en Canvas</a> : null}
+        {review.sourceUrl ? <a className="text-sm font-medium text-brand underline underline-offset-2" href={review.sourceUrl} rel="noreferrer" target="_blank">Abrir en Canvas</a> : null}
       </div>
 
       <div className="mt-5 grid gap-4 lg:grid-cols-2">
-        <section aria-label="Información de Canvas" className="rounded-control border border-brand/25 bg-brand-soft p-4">
-          <h4 className="font-semibold text-ink">Información de Canvas</h4>
+        <section aria-label="Información de Canvas" className="rounded-control bg-surface-subtle p-4">
+          <h4 className="text-sm font-semibold text-ink">Información de Canvas</h4>
           <dl className="mt-3 space-y-2 text-sm">
-            <div><dt className="font-medium text-ink-muted">Inicio propuesto</dt><dd className="text-ink">{formatDate(proposedStart || null)}</dd></div>
-            {proposedEnd ? <div><dt className="font-medium text-ink-muted">Término propuesto</dt><dd className="text-ink">{formatDate(proposedEnd)}</dd></div> : null}
-            <div><dt className="font-medium text-ink-muted">Lugar</dt><dd className="text-ink">{text(proposed.location) || 'No informado'}</dd></div>
-            {review.sourceExcerpt ? <div><dt className="font-medium text-ink-muted">Extracto sanitizado</dt><dd className="mt-1 whitespace-pre-wrap break-words text-ink">{review.sourceExcerpt}</dd></div> : null}
+            <div><dt className="text-ink-muted">Inicio propuesto</dt><dd className="text-ink">{formatDate(proposedStart || null)}</dd></div>
+            {proposedEnd ? <div><dt className="text-ink-muted">Término propuesto</dt><dd className="text-ink">{formatDate(proposedEnd)}</dd></div> : null}
+            <div><dt className="text-ink-muted">Lugar</dt><dd className="text-ink">{text(proposed.location) || 'No informado'}</dd></div>
+            {review.sourceExcerpt ? <div><dt className="text-ink-muted">Extracto</dt><dd className="mt-1 whitespace-pre-wrap break-words text-ink">{review.sourceExcerpt}</dd></div> : null}
           </dl>
         </section>
-        <section aria-label="Evento de Karenda" className="rounded-control border border-border p-4">
-          <h4 className="font-semibold text-ink">Posible evento en Karenda</h4>
+        <section aria-label="Evento de Karenda" className="p-4 max-lg:px-0">
+          <h4 className="text-sm font-semibold text-ink">Posible evento en Karenda</h4>
           <label className="mt-3 block text-sm text-ink-muted" htmlFor={`candidate-${review.id}`}>Evento equivalente</label>
           <select className={`${fieldClassName()} mt-1`} id={`candidate-${review.id}`} onChange={(event) => setEventId(event.target.value)} value={eventId}>
             <option value="">Ninguno seleccionado</option>
-            {candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.title} · {formatDate(candidate.startAt)}</option>)}
+            {candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.title}, {formatDate(candidate.startAt)}</option>)}
           </select>
           {selected ? <div className="mt-3"><EventSummary event={selected} /></div> : <p className="mt-3 text-sm text-ink-muted">No encontramos un candidato inequívoco. Revísalo antes de crear.</p>}
         </section>
       </div>
 
       <div className="mt-5 grid gap-4 sm:grid-cols-2">
-        <label className="block text-sm font-medium text-ink-muted" htmlFor={`category-${review.id}`}>
+        <label className="block text-sm font-medium text-ink" htmlFor={`category-${review.id}`}>
           Categoría confirmada
           <select className={`${fieldClassName()} mt-1`} id={`category-${review.id}`} onChange={(event) => setActivityType(event.target.value as AcademicActivityType)} value={activityType}>
             {activityOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
         {!proposedStart ? (
-          <label className="block text-sm font-medium text-ink-muted" htmlFor={`date-${review.id}`}>
+          <label className="block text-sm font-medium text-ink" htmlFor={`date-${review.id}`}>
             Fecha que debes confirmar
             <input className={`${fieldClassName()} mt-1`} id={`date-${review.id}`} onChange={(event) => setManualStart(event.target.value)} type="datetime-local" value={manualStart} />
           </label>
@@ -257,14 +260,14 @@ function ReviewCard({
       </div>
 
       {review.reviewKind === 'conflict' ? (
-        <p className="mt-4 rounded-control border border-warning/30 bg-warning-soft px-3 py-2 text-sm text-warning">
+        <Notice className="mt-4" tone="warning">
           Canvas y Karenda cambiaron desde la última sincronización. Se conservará lo local hasta que confirmes esta propuesta.
-        </p>
+        </Notice>
       ) : null}
       {review.reviewKind === 'source_removed' ? (
-        <p className="mt-4 rounded-control border border-warning/30 bg-warning-soft px-3 py-2 text-sm text-warning">
-          El evento se conservará en Karenda. Ignorar sólo cierra este aviso.
-        </p>
+        <Notice className="mt-4" tone="warning">
+          El evento se conservará en Karenda. Ignorar solo cierra este aviso.
+        </Notice>
       ) : null}
 
       <div className="mt-5 flex flex-wrap gap-2 border-t border-border pt-5">
@@ -420,30 +423,40 @@ export function CanvasPage() {
     }
   }
 
-  if (isLoading) return <p aria-live="polite" className="py-12 text-center text-sm text-ink-muted">Cargando conexión con Canvas…</p>
+  const header = (
+    <PageHeader
+      description="Importa cursos y actividades desde Canvas UC. Karenda te muestra los eventos equivalentes antes de crear algo nuevo."
+      title="Canvas"
+    />
+  )
+
+  if (isLoading) {
+    return (
+      <div className="mx-auto max-w-4xl space-y-5">
+        {header}
+        <div className="rounded-panel border border-border bg-surface">
+          <SkeletonRows label="Cargando conexión con Canvas" />
+        </div>
+      </div>
+    )
+  }
 
   return (
-    <div className="space-y-8">
-      <header>
-        <p className="text-sm font-semibold text-brand">Organización y conexiones</p>
-        <h1 className="mt-1 text-3xl font-bold tracking-tight text-ink">Canvas</h1>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-ink-muted">
-          Importa cursos y actividades desde Canvas UC. Karenda siempre te mostrará los eventos equivalentes antes de crear algo nuevo.
-        </p>
-      </header>
+    <div className="mx-auto max-w-4xl space-y-6">
+      {header}
 
-      {error ? <p className="rounded-control border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger" role="alert">{error}</p> : null}
-      {message ? <p aria-live="polite" className="rounded-control border border-success/30 bg-success-soft px-4 py-3 text-sm text-success">{message}</p> : null}
+      {error ? <Notice tone="danger">{error}</Notice> : null}
+      {message ? <Notice tone="success">{message}</Notice> : null}
 
       {!connection || connection.status === 'expired' || connection.status === 'disabled' ? (
         <section aria-labelledby="canvas-connect-title" className="rounded-panel border border-border bg-surface p-5 sm:p-6">
-          <h2 className="text-xl font-bold text-ink" id="canvas-connect-title">{connection ? 'Volver a conectar Canvas' : 'Conectar Canvas UC'}</h2>
+          <h2 className="text-base font-semibold text-ink" id="canvas-connect-title">{connection ? 'Volver a conectar Canvas' : 'Conectar Canvas UC'}</h2>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-ink-muted">
-            Genera un token nuevo directamente en Canvas con el propósito “Karenda — sincronización personal”. El token se cifra al enviarlo y nunca vuelve a mostrarse.
+            Genera un token nuevo directamente en Canvas con el propósito “Karenda, sincronización personal”. El token se cifra al enviarlo y nunca vuelve a mostrarse.
           </p>
           <form className="mt-5 grid gap-4 md:grid-cols-[minmax(0,2fr)_minmax(15rem,1fr)_auto] md:items-end" onSubmit={(event) => void handleConnect(event)}>
-            <label className="block text-sm font-medium text-ink-muted" htmlFor="canvas-token">Token personal<input autoComplete="off" className={`${fieldClassName()} mt-1`} id="canvas-token" onChange={(event) => setToken(event.target.value)} required type="password" value={token} /></label>
-            <label className="block text-sm font-medium text-ink-muted" htmlFor="canvas-expiry">Vencimiento informado por Canvas<input className={`${fieldClassName()} mt-1`} id="canvas-expiry" onChange={(event) => setExpiry(event.target.value)} required type="datetime-local" value={expiry} /></label>
+            <label className="block text-sm font-medium text-ink" htmlFor="canvas-token">Token personal<input autoComplete="off" className={`${fieldClassName()} mt-1`} id="canvas-token" onChange={(event) => setToken(event.target.value)} required type="password" value={token} /></label>
+            <label className="block text-sm font-medium text-ink" htmlFor="canvas-expiry">Vencimiento informado por Canvas<input className={`${fieldClassName()} mt-1`} id="canvas-expiry" onChange={(event) => setExpiry(event.target.value)} required type="datetime-local" value={expiry} /></label>
             <Button isLoading={busyAction === 'connect'} loadingLabel="Validando…" type="submit">Conectar</Button>
           </form>
         </section>
@@ -454,16 +467,16 @@ export function CanvasPage() {
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <div className="flex flex-wrap items-center gap-3">
-                <h2 className="text-xl font-bold text-ink" id="canvas-status-title">Estado de la conexión</h2>
-                <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${connectionMeta?.className}`}>{connectionMeta?.label}</span>
+                <h2 className="text-base font-semibold text-ink" id="canvas-status-title">Estado de la conexión</h2>
+                {connectionMeta ? <StatusLabel tone={connectionMeta.tone}>{connectionMeta.label}</StatusLabel> : null}
               </div>
               <dl className="mt-4 grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-                <div><dt className="font-semibold text-ink-muted">Vencimiento</dt><dd className="mt-1 text-ink">{formatDate(connection.tokenExpiresAt)}</dd></div>
-                <div><dt className="font-semibold text-ink-muted">Última sincronización</dt><dd className="mt-1 text-ink">{formatDate(connection.lastSyncAt)}</dd></div>
-                <div><dt className="font-semibold text-ink-muted">Próxima ejecución</dt><dd className="mt-1 text-ink">{formatDate(connection.nextSyncAt)}</dd></div>
-                <div><dt className="font-semibold text-ink-muted">Horario</dt><dd className="mt-1 text-ink">06:00 · Santiago</dd></div>
+                <div><dt className="text-ink-muted">Vencimiento</dt><dd className="mt-1 text-ink">{formatDate(connection.tokenExpiresAt)}</dd></div>
+                <div><dt className="text-ink-muted">Última sincronización</dt><dd className="mt-1 text-ink">{formatDate(connection.lastSyncAt)}</dd></div>
+                <div><dt className="text-ink-muted">Próxima ejecución</dt><dd className="mt-1 text-ink">{formatDate(connection.nextSyncAt)}</dd></div>
+                <div><dt className="text-ink-muted">Horario</dt><dd className="mt-1 text-ink">06:00, Santiago</dd></div>
               </dl>
-              <label className="mt-5 block max-w-sm text-sm font-medium text-ink-muted" htmlFor="canvas-lookback">
+              <label className="mt-5 block max-w-sm text-sm font-medium text-ink" htmlFor="canvas-lookback">
                 Ventana histórica
                 <select
                   className={`${fieldClassName()} mt-1`}
@@ -483,13 +496,13 @@ export function CanvasPage() {
               <Button disabled={busyAction !== null} onClick={() => setDisconnectOpen(true)} variant="ghost">Desconectar</Button>
             </div>
           </div>
-          {expirySoon ? <p className="mt-5 rounded-control border border-warning/30 bg-warning-soft px-3 py-2 text-sm text-warning">El token vence dentro de siete días. Reemplázalo antes de esa fecha para no interrumpir la sincronización.</p> : null}
+          {expirySoon ? <Notice className="mt-5" tone="warning">El token vence dentro de siete días. Reemplázalo antes de esa fecha para no interrumpir la sincronización.</Notice> : null}
           {connection.lastErrorMessage ? <p className="mt-5 text-sm text-danger">{connection.lastErrorMessage}</p> : null}
         </section>
       ) : null}
 
-      <section aria-labelledby="canvas-courses-title" className="space-y-4">
-        <div><h2 className="text-2xl font-bold text-ink" id="canvas-courses-title">Asignaturas de Canvas</h2><p className="mt-1 text-sm text-ink-muted">Cada curso debe vincularse antes de revisar sus actividades.</p></div>
+      <section aria-labelledby="canvas-courses-title" className="space-y-3">
+        <div><h2 className="text-lg font-semibold text-ink" id="canvas-courses-title">Asignaturas de Canvas</h2><p className="mt-1 text-sm text-ink-muted">Cada curso debe vincularse antes de revisar sus actividades.</p></div>
         {mappingReviews.map((review) => <CourseMappingCard isBusy={busyAction !== null} key={review.id} onApply={handleReview} review={review} subjects={subjects} />)}
         {mappingReviews.length === 0 ? (
           <div className="rounded-panel border border-border bg-surface">
@@ -498,8 +511,8 @@ export function CanvasPage() {
         ) : null}
       </section>
 
-      <section aria-labelledby="canvas-review-title" className="space-y-4">
-        <div><h2 className="text-2xl font-bold text-ink" id="canvas-review-title">Bandeja de revisión</h2><p className="mt-1 text-sm text-ink-muted">Compara Canvas con Karenda y confirma cada decisión por separado.</p></div>
+      <section aria-labelledby="canvas-review-title" className="space-y-3">
+        <div><h2 className="text-lg font-semibold text-ink" id="canvas-review-title">Bandeja de revisión</h2><p className="mt-1 text-sm text-ink-muted">Compara Canvas con Karenda y confirma cada decisión por separado.</p></div>
         {activityReviews.map((review) => (
           <ReviewCard
             candidates={review.candidateEventIds.map((id) => eventsById.get(id)).filter((event): event is CalendarEvent => Boolean(event))}
@@ -515,9 +528,9 @@ export function CanvasPage() {
       </section>
 
       <section aria-labelledby="canvas-history-title" className="rounded-panel border border-border bg-surface">
-        <div className="border-b border-border px-5 py-4 sm:px-6"><h2 className="text-lg font-bold text-ink" id="canvas-history-title">Historial reciente</h2></div>
+        <div className="border-b border-border px-5 py-4 sm:px-6"><h2 className="text-base font-semibold text-ink" id="canvas-history-title">Historial reciente</h2></div>
         {runs.length === 0 ? <EmptyState description="Las ejecuciones manuales y programadas aparecerán aquí." title="Sin sincronizaciones" /> : (
-          <ul className="divide-y divide-border">{runs.map((run) => <li className="flex flex-col gap-2 px-5 py-4 text-sm sm:flex-row sm:items-start sm:justify-between sm:px-6" key={run.id}><div><p className="font-semibold text-ink">{run.triggerType === 'manual' ? 'Sincronización manual' : 'Sincronización programada'}</p><p className="mt-1 text-ink-muted">{formatDate(run.startedAt)}{run.errorMessage ? ` · ${run.errorMessage}` : ''}</p>{run.warningMessages.length > 0 ? <ul className="mt-2 list-disc space-y-1 pl-5 text-warning">{run.warningMessages.map((warning) => <li key={warning}>{warning}</li>)}</ul> : null}</div><span className="font-semibold text-ink-muted">{run.status === 'completed' ? 'Completada' : run.status === 'partial' ? 'Con avisos' : run.status === 'running' ? 'En curso' : 'Fallida'}</span></li>)}</ul>
+          <ul className="divide-y divide-border">{runs.map((run) => <li className="flex flex-col gap-2 px-5 py-4 text-sm sm:flex-row sm:items-start sm:justify-between sm:px-6" key={run.id}><div><p className="font-medium text-ink">{run.triggerType === 'manual' ? 'Sincronización manual' : 'Sincronización programada'}</p><p className="mt-1 text-ink-muted">{formatDate(run.startedAt)}{run.errorMessage ? `. ${run.errorMessage}` : ''}</p>{run.warningMessages.length > 0 ? <ul className="mt-2 list-disc space-y-1 pl-5 text-warning">{run.warningMessages.map((warning) => <li key={warning}>{warning}</li>)}</ul> : null}</div><span className="text-ink-muted">{run.status === 'completed' ? 'Completada' : run.status === 'partial' ? 'Con avisos' : run.status === 'running' ? 'En curso' : 'Fallida'}</span></li>)}</ul>
         )}
       </section>
 

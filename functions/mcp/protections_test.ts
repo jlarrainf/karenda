@@ -102,6 +102,12 @@ Deno.test("forwarded client address uses the trusted proxy-appended address and 
   if (forwardedClientAddress(request) !== "203.0.113.7") {
     throw new Error("The rate limiter did not use the proxy-appended client address.");
   }
+  const viaCloudflare = new Request("https://karenda.example/oauth/register", {
+    headers: { "cf-connecting-ip": "198.51.100.23", "x-forwarded-for": "198.51.100.88, 203.0.113.7" },
+  });
+  if (forwardedClientAddress(viaCloudflare) !== "198.51.100.23") {
+    throw new Error("The rate limiter ignored the viewer address set by the edge.");
+  }
   const invalid = new Request("https://karenda.example/oauth/register", {
     headers: { "x-forwarded-for": "not-an-ip" },
   });

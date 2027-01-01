@@ -1,7 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { createClient } from 'npm:@insforge/sdk'
+import {
+  allowedOrigins,
+  backendUrl,
+  CLIENT_HEADERS,
+  createClient,
+  webOrigin,
+} from './_shared/backend.ts'
 
-const BASE_URL = Deno.env.get('INSFORGE_BASE_URL') ?? ''
+const BASE_URL = backendUrl()
 const OPENROUTER_API_KEY = Deno.env.get('OPENROUTER_API_KEY') ?? ''
 const MODELS = ['minimax/minimax-m3:free', 'poolside/laguna-s-2.1:free', 'nvidia/nemotron-3.5-lightning:free']
 const MAX_PROMPT_LENGTH = 4000
@@ -11,17 +17,17 @@ const MODEL_TIMEOUT_MS = 15_000
 const RATE_LIMIT = 5
 const RATE_WINDOW_MS = 10 * 60 * 1000
 const rateLimitBuckets = new Map<string, { count: number; windowStartedAt: number }>()
-const ALLOWED_ORIGINS = new Set(['https://5zz5dxgt.insforge.site', 'https://karenda.insforge.site', 'http://localhost:5173', 'http://127.0.0.1:5173'])
+const ALLOWED_ORIGINS = allowedOrigins()
 
 class RequestError extends Error { constructor(readonly status: number, readonly errorCode: string, message: string) { super(message) } }
 function bearer(request: Request): string | null { return request.headers.get('Authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() ?? null }
-function cors(request: Request): HeadersInit { const origin = request.headers.get('Origin'); return { 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'POST, OPTIONS', ...(origin && ALLOWED_ORIGINS.has(origin) ? { 'Access-Control-Allow-Origin': origin } : {}), Vary: 'Origin' } }
+function cors(request: Request): HeadersInit { const origin = request.headers.get('Origin'); return { 'Access-Control-Allow-Headers': CLIENT_HEADERS, 'Access-Control-Allow-Methods': 'POST, OPTIONS', ...(origin && ALLOWED_ORIGINS.has(origin) ? { 'Access-Control-Allow-Origin': origin } : {}), Vary: 'Origin' } }
 function response(request: Request, body: Record<string, unknown> | null, status: number): Response { const headers = new Headers(cors(request)); headers.set('Content-Type', 'application/json; charset=utf-8'); return new Response(body && JSON.stringify(body), { status, headers }) }
 function fail(request: Request, error: RequestError): Response { const result = response(request, { error_code: error.errorCode, message: error.message }, error.status); if (error.status === 429) result.headers.set('Retry-After', String(Math.ceil(RATE_WINDOW_MS / 1000))); return result }
 async function authenticated(request: Request) {
   if (!BASE_URL) throw new RequestError(503, 'BACKEND_UNAVAILABLE', 'La preparación de hábitos no está disponible.')
   const token = bearer(request); if (!token) throw new RequestError(401, 'UNAUTHORIZED', 'La sesión web no es válida.')
-  const client = createClient({ baseUrl: BASE_URL, accessToken: token }); const { data, error } = await client.auth.getCurrentUser()
+  const client = createClient({ accessToken: token }); const { data, error } = await client.auth.getCurrentUser()
   if (error || !data?.user?.id) throw new RequestError(401, 'UNAUTHORIZED', 'La sesión web no es válida.')
   return { client, ownerId: data.user.id }
 }
@@ -34,7 +40,7 @@ function json(value: string): unknown { const cleaned = value.trim().replace(/^`
 async function model(modelName: string, messages: Array<{ role: string; content: string }>): Promise<string | null> {
   if (!OPENROUTER_API_KEY) throw new RequestError(503, 'AI_UNAVAILABLE', 'La preparación de hábitos no está configurada.')
   const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), MODEL_TIMEOUT_MS)
-  try { const result = await fetch('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', headers: { Authorization: `Bearer ${OPENROUTER_API_KEY}`, 'Content-Type': 'application/json', 'HTTP-Referer': 'https://5zz5dxgt.insforge.site', 'X-Title': 'Karenda' }, body: JSON.stringify({ model: modelName, messages, temperature: 0.1, max_tokens: MAX_COMPLETION_TOKENS, ...(modelName === MODELS[0] ? { response_format: { type: 'json_object' } } : {}) }), signal: controller.signal }); if (!result.ok) return null; const payload = await result.json(); return typeof payload?.choices?.[0]?.message?.content === 'string' ? payload.choices[0].message.content : null } catch { return null } finally { clearTimeout(timer) }
+  try { const result = await fetch('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', headers: { Authorization: `Bearer ${OPENROUTER_API_KEY}`, 'Content-Type': 'application/json', 'HTTP-Referer': webOrigin(), 'X-Title': 'Karenda' }, body: JSON.stringify({ model: modelName, messages, temperature: 0.1, max_tokens: MAX_COMPLETION_TOKENS, ...(modelName === MODELS[0] ? { response_format: { type: 'json_object' } } : {}) }), signal: controller.signal }); if (!result.ok) return null; const payload = await result.json(); return typeof payload?.choices?.[0]?.message?.content === 'string' ? payload.choices[0].message.content : null } catch { return null } finally { clearTimeout(timer) }
 }
 function normalizeQuestions(raw: unknown): Record<string, unknown>[] {
   if (!Array.isArray(raw) || raw.length > 5) throw new RequestError(502, 'INVALID_MODEL_RESPONSE', 'La respuesta de la IA no se pudo validar.')

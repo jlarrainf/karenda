@@ -1,10 +1,10 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Note } from '../../../types/domain.ts'
 import { useCatalogStore } from '../../../stores/catalogStore.ts'
 import { useNoteStore } from '../../../stores/noteStore.ts'
-import { listAllSubjectNotes, listNotes } from '../../../services/noteService.ts'
+import { createNote, listAllSubjectNotes, listNotes } from '../../../services/noteService.ts'
 import { NotesPage } from './NotesPage.tsx'
 
 vi.mock('../../../services/noteService.ts', () => ({
@@ -89,50 +89,78 @@ describe('NotesPage', () => {
     mockedListAllSubjectNotes.mockResolvedValue([note])
   })
 
-  it('lists notes for the selected subject and shows an empty destination', async () => {
+  it('opens the first note, lists every subject and explains an empty destination', async () => {
     const user = userEvent.setup()
 
     render(<NotesPage />)
 
-    expect(await screen.findByText('Repaso de Álgebra')).toBeVisible()
-    expect(screen.getByRole('heading', { name: 'Álgebra (MAT-101)' })).toBeVisible()
-    expect(screen.queryByLabelText(/^Contenido Markdown/)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Configurar notas' })).toBeVisible()
-
-    await user.click(screen.getByRole('button', { name: /Todos los ramos/ }))
-
     expect(
-      await screen.findByRole('heading', { name: 'Todos los ramos' }),
+      await screen.findByRole('heading', { level: 2, name: 'Repaso de Álgebra' }),
     ).toBeVisible()
-    expect(mockedListAllSubjectNotes).toHaveBeenCalledOnce()
+    expect(screen.queryByLabelText(/^Contenido/)).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Todos los ramos' }))
+
+    await waitFor(() => expect(mockedListAllSubjectNotes).toHaveBeenCalledOnce())
+    expect(screen.getByRole('button', { name: 'Todos los ramos' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
 
     await user.click(screen.getByRole('button', { name: 'Salud' }))
 
-    await waitFor(() =>
-      expect(screen.getByText('Este filtro todavía no tiene notas.')).toBeVisible(),
-    )
-    expect(screen.getByRole('heading', { name: 'Salud' })).toBeVisible()
+    expect(
+      await screen.findByRole('heading', { name: 'Este destino todavía no tiene notas' }),
+    ).toBeVisible()
   })
 
-  it('opens note administration explicitly instead of mounting the editor initially', async () => {
+  it('creates a note for the destination chosen in the editor', async () => {
+    const user = userEvent.setup()
+    const created = { ...note, id: 'note-2', title: 'Matrices' }
+    vi.mocked(createNote).mockResolvedValue(created)
+    useNoteStore.setState({ target: { targetType: 'all_subjects' } })
+
+    render(<NotesPage />)
+
+    await user.click(await screen.findByRole('button', { name: 'Nueva nota' }))
+    await user.type(screen.getByLabelText('Título'), 'Matrices')
+    await user.type(screen.getByLabelText('Contenido'), 'Producto de matrices.')
+    await user.click(screen.getByRole('button', { name: 'Guardar nota' }))
+
+    expect(screen.getByText('Elige una asignatura o un grupo personal.')).toBeVisible()
+    expect(createNote).not.toHaveBeenCalled()
+
+    await user.selectOptions(screen.getByLabelText('Asignatura o grupo'), 'Álgebra')
+    await user.click(screen.getByRole('button', { name: 'Guardar nota' }))
+
+    expect(await screen.findByText('Nota guardada.')).toBeVisible()
+    expect(createNote).toHaveBeenCalledWith({
+      contentMarkdown: 'Producto de matrices.',
+      targetId: subjectId,
+      targetType: 'subject',
+      title: 'Matrices',
+    })
+    expect(useNoteStore.getState().target).toEqual({ targetType: 'all_subjects' })
+  })
+
+  it('asks before discarding unsaved changes', async () => {
     const user = userEvent.setup()
 
     render(<NotesPage />)
 
-    expect(
-      screen.queryByRole('heading', { name: 'Configuración de notas' }),
-    ).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Editar' }))
+    await user.type(screen.getByLabelText('Contenido'), ' con ejemplos')
+    await user.click(screen.getByRole('button', { name: 'Salud' }))
 
-    await user.click(screen.getByRole('button', { name: 'Configurar notas' }))
+    const dialog = screen.getByRole('alertdialog', { name: '¿Descartar los cambios?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Seguir editando' }))
 
-    expect(
-      screen.getByRole('heading', { name: 'Configuración de notas' }),
-    ).toBeVisible()
-    expect(screen.queryByLabelText(/^Contenido Markdown/)).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Contenido')).toHaveValue('# Repaso con ejemplos')
 
-    await user.click(screen.getByRole('button', { name: /Repaso de Álgebra/ }))
-    await user.click(screen.getByRole('button', { name: 'Editar nota seleccionada' }))
+    await user.click(screen.getByRole('button', { name: 'Salud' }))
+    await user.click(screen.getByRole('button', { name: 'Descartar cambios' }))
 
-    expect(screen.getByLabelText(/^Contenido Markdown/)).toBeVisible()
+    expect(screen.queryByLabelText('Contenido')).not.toBeInTheDocument()
+    expect(mockedListNotes).toHaveBeenCalledWith('personal_group', groupId)
   })
 })

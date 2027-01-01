@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { insforge } from '../lib/insforge/client.ts'
+import { backend } from '../lib/backend/client.ts'
 import type {
   AiHabitAnswer,
   AiHabitDraft,
@@ -146,7 +146,7 @@ export async function requestAiHabitPlan(options: GenerateAiHabitPlanOptions): P
   const timeZone = options.timeZone?.trim() || getBrowserTimeZone()
   const referenceDate = options.referenceDate?.trim() || getBrowserDate(timeZone)
   try {
-    const { data, error } = await insforge.functions.invoke(AI_FUNCTION_SLUG, { body: {
+    const { data, error } = await backend.functions.invoke(AI_FUNCTION_SLUG, { body: {
       answers: options.answers?.map((answer) => ({
         no_preference: answer.noPreference,
         option_id: answer.optionId,

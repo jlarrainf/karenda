@@ -1,5 +1,20 @@
 # Matriz De Trazabilidad
 
+## Migración De Backend Y Hosting (Spec 009)
+
+| Requisito | Implementación / evidencia | Estado |
+| --- | --- | --- |
+| MIG-CA-01 Inventario por entorno | Spec 009 y producción HTTP observada; inventario administrativo completo pendiente | Parcial |
+| MIG-CA-02 Respaldo privado con datos | Dump completo con SHA-256 en carpeta local con ACL restringida; restaurado en PostgreSQL 17 local con recuentos iguales; InsForge no reportó archivos de Storage | Automatizado |
+| MIG-CA-03 Restauración íntegra | `supabase/migrations/`; ensayo local 17/17; carga en Supabase con 611 filas en 19 tablas iguales al origen y sin huérfanos | Verificado |
+| MIG-CA-04 Aislamiento RLS multiusuario | Ensayo local y proyecto Supabase con dos cuentas y anon: lecturas y mutaciones cruzadas denegadas | Verificado |
+| MIG-CA-05 Canvas y scheduler único | Trazabilidad fuente registra funciones desplegadas y cron `0 * * * *`; piloto real, no solapamiento e inventario administrativo de staging pendientes | Parcial |
+| MIG-CA-06 Borradores IA | Funciones portadas a `functions/_shared/backend.ts` con `deno check`; clave de OpenRouter y prueba real pendientes | Parcial |
+| MIG-CA-07 OAuth propio MCP Karenda | `functions/mcp/oauth_test.ts` y `grant_session_test.ts`; Claude conectado en producción el 2026-12-31: lectura, creación y eliminación de un evento de prueba | Verificado |
+| MIG-CA-08 Android y KOReader | Capacitor usa URL compilada y KOReader conserva caché local; actualizaciones compatibles y dispositivo real pendientes | Pendiente |
+| MIG-CA-09 Cuotas y pausa Free | Organización Supabase Free y proyecto a $0 verificados; consumo real no medido; riesgo de pausa documentado | Parcial |
+| MIG-CA-10 Corte y reversa | Borrador en `docs/backend-migration-cutover-draft.md`; secuencia pendiente de ensayo y sin autorización para DNS/tráfico real | Pendiente |
+
 Esta matriz relaciona cada requisito de `specs/001-web-mvp.md`,
 `specs/002-ai-event-capture.md` y `specs/003-habits-and-recurring-tasks.md`
 con su implementación y verificación. `Automatizado` significa que existe una
@@ -23,19 +38,23 @@ que todavía no está disponible; `Planificado` todavía no tiene implementació
 | RF-10 | `EventForm`, `eventService` y relaciones académicas | `EventForm.test.tsx`, `validation.test.ts`, `domainServices.test.ts` | Automatizado |
 | RF-11 | `EventForm`, `eventService` y relaciones personales | `EventForm.test.tsx`, `validation.test.ts` | Automatizado |
 | RF-11.1 | `CalendarPage` y selector de tipo en `EventForm` | `EventForm.test.tsx`, typecheck y build | Automatizado + estático |
+| RF-11.2 | `CalendarGrid` y `CompactMonth` entregan la fecha y hora elegidas al formulario | `CalendarPage.test.tsx`, `CompactMonth.test.tsx` | Automatizado |
 | RF-12 | Fechas de duración, todo el día y mapper FullCalendar | `EventForm.test.tsx`, `dateUtils.test.ts`, `calendarEventMapper.test.ts` | Automatizado |
 | RF-13 | Validación de rangos inclusivos | `validation.test.ts`, `EventForm.test.tsx` | Automatizado |
 | RF-14 | Edición completa y validación combinada | `eventService.ts`, `domainServices.test.ts`, `EventForm.test.tsx` | Automatizado |
 | RF-15 | `EventDetail`, `ConfirmDialog`, `calendarStore` | Confirmación en `EventDetail.test.tsx`; prueba de servicio real pendiente | Parcial |
 | RF-16 | Estados explícitos y parches de estado que conservan fechas y modo all-day | `eventPatchSchema`, `eventService`, `validation.test.ts`, `domainServices.test.ts`, `calendarEventMapper.test.ts`, `EventDetail.test.tsx`, `calendarStore.test.ts` | Automatizado |
+| RF-16.1 | Casilla de estado en cada fila de Agenda y Mes móvil | `AgendaView.test.tsx`, `app-flows.spec.ts` | Automatizado |
 | RF-17 | `CalendarPage` y navegación de Agenda | `CalendarPage.test.tsx`, `AgendaView.test.tsx`; navegación E2E autenticada pendiente | Parcial |
 | RF-17.1 | `CalendarPage` y fecha inicial de `AgendaView` | typecheck, build y revisión de UI | Automatizado + estático |
 | RF-18 | `AgendaView` y `listUpcomingEvents` | `AgendaView.test.tsx`, `domainServices.test.ts` | Automatizado |
-| RF-19 | FullCalendar `dayGridMonth` | Configuración revisada; prueba de navegador autenticada pendiente | Parcial |
-| RF-20 | FullCalendar `timeGridWeek` | Configuración revisada; prueba de navegador autenticada pendiente | Parcial |
-| RF-21 | FullCalendar `timeGridDay` | Configuración revisada; prueba de navegador autenticada pendiente | Parcial |
+| RF-18.1 | `AgendaView` y `getAgendaDays` comienzan por hoy y reúnen eventos, hábitos y tareas por fecha | `AgendaView.test.tsx`, `dayGroups.test.ts` | Automatizado |
+| RF-19 | FullCalendar `dayGridMonth` y `CompactMonth` en móvil | `app-flows.spec.ts` con datos simulados | Automatizado |
+| RF-20 | FullCalendar `timeGridWeek` y `listEvents` | `app-flows.spec.ts` con datos simulados, incluidos los eventos de todo el día sin término en el primer día visible | Automatizado |
+| RF-21 | FullCalendar `timeGridDay` y `listEvents` | `app-flows.spec.ts` con datos simulados y `domainServices.test.ts`, incluidos los eventos de todo el día sin término | Automatizado |
 | RF-22 | `eventFilters` y barra de búsqueda | `eventFilters.test.ts`, `CalendarPage.test.tsx` | Automatizado |
 | RF-23 | Filtros por categoría y rango | `eventFilters.test.ts`, `CalendarFiltersPanel.test.tsx`, `CalendarPage.test.tsx` | Automatizado |
+| RF-23.1 | `filterDisplayItems` aplica los filtros a hábitos y tareas proyectados | `eventFilters.test.ts` | Automatizado |
 | RF-24 | `clearFilters` y estado compartido | `CalendarPage.test.tsx`, `calendarStore.test.ts` | Automatizado |
 | RF-25 | `NoteEditor`, `noteService`, `noteStore` | `NoteEditor.test.tsx`, `noteStore.test.ts`, `validation.test.ts`, `domainServices.test.ts` | Automatizado |
 | RF-26 | `MarkdownRenderer` y vista previa | `MarkdownRenderer.test.tsx`, `NoteEditor.test.tsx` | Automatizado |
@@ -44,6 +63,7 @@ que todavía no está disponible; `Planificado` todavía no tiene implementació
 | RF-29 | `EventForm`, `eventService`, validación y migración de plazo/condición de atraso | `EventForm.test.tsx`, `validation.test.ts`, `domainServices.test.ts` | Automatizado |
 | RF-30 | Cálculo de fecha límite y `EventDetail` | `lateSubmission.test.ts`, `EventDetail.test.tsx` | Automatizado |
 | RF-31 | Proyección snapshot y mapeo Lua de metadatos opcionales | `snapshot_mapper_spec.lua`, verificación de función Edge | Pendiente: no hay runtime Deno/Lua disponible y la migración no está aplicada |
+| KR-CA-050 | Filtro de eventos de `karenda-koreader-snapshot` para eventos de todo el día sin término | `functions/_shared/koreader_snapshot_test.ts`; función publicada en Supabase el 2027-01-01 | Automatizado; Kindle pendiente |
 
 ## Requisitos De Creación Asistida Con IA
 
@@ -104,7 +124,7 @@ que todavía no está disponible; `Planificado` todavía no tiene implementació
 | RNF-15 | Color acompañado de texto y estado | Mapper, Agenda y detalle | Automatizado + estático |
 | RNF-16 | Layout responsive, navegación principal persistente, drawer móvil y E2E desktop/mobile público | `ProtectedLayout.test.tsx`, Playwright público; recorrido autenticado pendiente | Parcial |
 | RNF-17 | Foco, teclado, nombres accesibles y estados textuales | `ProtectedLayout.test.tsx`, revisión UI y CSS global | Parcial |
-| RNF-18 | `ProtectedLayout`, jerarquía de fecha, vistas, búsqueda y filtros | `ProtectedLayout.test.tsx`, `CalendarPage.test.tsx`, `ui-design.md` | Automatizado + estático |
+| RNF-18 | `ProtectedLayout`, jerarquía de fecha, vistas, búsqueda y filtros | `ProtectedLayout.test.tsx`, `CalendarPage.test.tsx`, `app-flows.spec.ts`, `ui-design.md` | Automatizado |
 | RNF-19 | Sanitización Markdown | `MarkdownRenderer.test.tsx` | Automatizado |
 | RNF-20 | Cobertura trazable y checks de calidad | Esta matriz, `npm test`, lint, typecheck, build e Impeccable | Parcial |
 
@@ -113,21 +133,24 @@ que todavía no está disponible; `Planificado` todavía no tiene implementació
 | Criterio | Verificación actual | Estado |
 | --- | --- | --- |
 | CA-01 | Auth local, persistencia de sesión en `sessionStorage`, `ProtectedRoute` y redirección pública | `authService.test.ts`, `sessionStore.test.ts`, `public-routes.spec.ts`; flujo autenticado y recarga verificados en navegador local | Automatizado + navegador |
+| CA-01.1 | Registro cerrado según `VITE_SIGNUP_ENABLED` | `AuthPage.test.tsx` | Automatizado |
 | CA-02 | Formularios, stores y servicios de catálogo | Automatizado |
 | CA-03 | Errores y triggers de asociaciones | Automatizado + estático |
-| CA-04 | Formularios y detalle de eventos; flujo browser pendiente | Parcial |
-| CA-04.1 | Acción única y selector de tipo dentro del formulario; flujo browser pendiente | Parcial |
+| CA-04 | Formularios y detalle de eventos; crear, completar y eliminar en `app-flows.spec.ts` | Automatizado |
+| CA-04.1 | Acción única y selector de tipo dentro del formulario, en `EventForm.test.tsx` y `app-flows.spec.ts` | Automatizado |
+| CA-04.2 | Crear desde un día u hora libre, en `CalendarPage.test.tsx` y `CompactMonth.test.tsx` | Automatizado |
 | CA-05 | Validaciones, fechas locales y mapper | Automatizado |
 | CA-06 | Estados en detalle, Agenda y calendario; CA-21 conserva los datos temporales al completar eventos all-day o multidiarios | `validation.test.ts`, `domainServices.test.ts`, `EventDetail.test.tsx`, `calendarStore.test.ts` | Automatizado |
 | CA-07 | Componentes y Agenda; recorrido autenticado pendiente | Parcial |
 | CA-08 | Agrupación, orden y estados de Agenda | Automatizado |
+| CA-08.1 | Agenda comienza por hoy aunque no tenga eventos, en `AgendaView.test.tsx` | Automatizado |
 | CA-09 | Búsqueda, filtros y limpieza | Automatizado |
 | CA-10 | CRUD de notas en stores, servicios y componentes | Automatizado |
 | CA-11 | Markdown extendido y sanitización | Automatizado |
 | CA-12 | Errores de validación, carga, guardado y eliminación | Automatizado |
 | CA-13 | Políticas estáticas verificadas; dos cuentas runtime pendientes | Parcial |
 | CA-14 | InsForge SDK y no backend alternativo | Estático |
-| CA-15 | Navegación primaria, foco, drawer, tamaños táctiles y E2E público responsive | `ProtectedLayout.test.tsx`, Playwright público; recorrido autenticado pendiente | Parcial |
+| CA-15 | Navegación primaria, foco, menú móvil, tamaños táctiles y ajuste al ancho | `ProtectedLayout.test.tsx`; `app-flows.spec.ts` recorre nueve pantallas en escritorio y móvil con datos simulados | Automatizado |
 | CA-16 | Matriz y checks locales; faltan RLS y E2E autenticado de producción | Parcial |
 | CA-17 | Revisión de alcance; no hay compartir ni plugin | Estático |
 
@@ -145,7 +168,8 @@ credenciales de prueba.
 | --- | --- | --- | --- |
 | RF-H-01 a RF-H-02 | Ruta /habits, ProtectedLayout y navegación primaria | Typecheck, tests locales; E2E responsive pendiente | Parcial |
 | RF-H-03 a RF-H-06 | HabitForm, habitValidation y habitService | Tests de formulario y Zod | Automatizado |
-| RF-H-07 a RF-H-11 | HabitRow, habitEvaluation y habitStore | Tests del evaluador y formulario; E2E pendiente | Parcial |
+| RF-H-07 a RF-H-11 | HabitRow, habitEvaluation y habitStore | Tests del evaluador y formulario; registrar y deshacer en `app-flows.spec.ts` | Automatizado |
+| RF-H-07.1 | `HabitTodayView` y `getRemovableLogId` | `HabitTodayView.test.tsx`, `habitStatus.test.ts` | Automatizado |
 | RF-H-12 a RF-H-15 | Ciclo de vida, reglas versionadas y estadísticas | Tests puros y revisión de código | Automatizado + estático |
 | RF-H-16 a RF-H-17 | HabitNotesPanel, HabitNotesLibrary, habitService y Markdown seguro | Test contextual de carga, render seguro y eliminación; E2E pendiente | Parcial |
 | RF-H-18 a RF-H-20 | CalendarDisplayItem y proyección FullCalendar/Agenda | Tests de rango, visibilidad y solo lectura | Automatizado + parcial |
@@ -388,7 +412,7 @@ colisionar con la fase MCP ya integrada en `tasks.md`.
 
 | Requisito | Implementación | Verificación | Estado |
 | --- | --- | --- | --- |
-| RF-PCS-01, RF-PCS-08 | Plugin Capacitor y permiso solicitado tras acción explícita | Tests del panel, lint y build Android; permiso físico pendiente | Automatizado + build |
+| RF-PCS-01, RF-PCS-08 | Plugin Capacitor, aviso en Calendario solo dentro de Android y permiso solicitado tras acción explícita | Tests del panel y de `PhoneCalendarStrip`; lint y build Android de una versión anterior; permiso físico pendiente | Automatizado |
 | RF-PCS-02 | Calendarios por categoría y títulos con etiqueta | Mapper, JUnit y APK instalado; visualización POCO pendiente | Automatizado + build |
 | RF-PCS-03 a RF-PCS-05 | Lectura paginada, upsert, deduplicación y limpieza de copias administradas | Vitest y JUnit; proveedor Android no probado porque la sesión quedó en «Iniciando sesión…» | Automatizado; físico pendiente |
 | RF-PCS-06 a RF-PCS-07 | Sincronización manual, tras cambios, al reanudar y cada quince minutos en primer plano | Tests de panel, servicio y store | Automatizado |

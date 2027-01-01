@@ -1,12 +1,12 @@
-import { insforge } from '../lib/insforge/client.ts'
-import type { Database } from '../lib/insforge/database.types.ts'
+import { backend } from '../lib/backend/client.ts'
+import type { Database } from '../lib/backend/database.types.ts'
 import type { Subject } from '../types/domain.ts'
 import { requireCurrentUserId } from './authService.ts'
 import {
   AppError,
-  runInsForge,
-  runInsForgeAction,
-  runInsForgeOptional,
+  runBackend,
+  runBackendAction,
+  runBackendOptional,
 } from './errors.ts'
 import {
   entityIdSchema,
@@ -38,9 +38,9 @@ function mapSubject(row: SubjectRow): Subject {
 
 export async function listSubjects(): Promise<Subject[]> {
   const ownerId = await requireCurrentUserId()
-  const data = await runInsForge<SubjectRow[]>(
+  const data = await runBackend<SubjectRow[]>(
     () =>
-      insforge.database
+      backend.database
         .from('subjects')
         .select(SUBJECT_COLUMNS)
         .eq('owner_id', ownerId)
@@ -56,9 +56,9 @@ export async function listSubjects(): Promise<Subject[]> {
 export async function getSubject(id: string): Promise<Subject | null> {
   const ownerId = await requireCurrentUserId()
   const parsedId = parseInput(entityIdSchema, id)
-  const data = await runInsForgeOptional<SubjectRow>(
+  const data = await runBackendOptional<SubjectRow>(
     () =>
-      insforge.database
+      backend.database
         .from('subjects')
         .select(SUBJECT_COLUMNS)
         .eq('id', parsedId)
@@ -73,9 +73,9 @@ export async function getSubject(id: string): Promise<Subject | null> {
 export async function createSubject(input: SubjectInput): Promise<Subject> {
   const ownerId = await requireCurrentUserId()
   const parsed = parseInput(subjectInputSchema, input)
-  const data = await runInsForge<SubjectRow>(
+  const data = await runBackend<SubjectRow>(
     () =>
-      insforge.database
+      backend.database
         .from('subjects')
         .insert([{ owner_id: ownerId, ...parsed }])
         .select(SUBJECT_COLUMNS)
@@ -90,9 +90,9 @@ export async function updateSubject(id: string, input: SubjectPatch): Promise<Su
   const ownerId = await requireCurrentUserId()
   const parsedId = parseInput(entityIdSchema, id)
   const parsed = parseInput(subjectPatchSchema, input)
-  const data = await runInsForge<SubjectRow>(
+  const data = await runBackend<SubjectRow>(
     () =>
-      insforge.database
+      backend.database
         .from('subjects')
         .update(parsed)
         .eq('id', parsedId)
@@ -114,9 +114,9 @@ export async function deleteSubject(id: string): Promise<void> {
     throw new AppError('not_found', 'No se encontró la asignatura.')
   }
 
-  await runInsForgeAction(
+  await runBackendAction(
     () =>
-      insforge.database
+      backend.database
         .from('subjects')
         .delete()
         .eq('id', parsedId)

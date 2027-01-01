@@ -1,960 +1,75 @@
 import { useEffect, useState } from 'react'
 import { Button } from '../../../components/ui/Button.tsx'
-import { AiHabitPromptPanel } from './AiHabitPromptPanel.tsx'
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog.tsx'
-import { EmptyState } from '../../../components/ui/EmptyState.tsx'
-import { SelectField, TextField } from '../../../components/ui/FormField.tsx'
-import { useCatalogStore } from '../../../stores/catalogStore.ts'
+import { IconButton } from '../../../components/ui/IconButton.tsx'
+import { Notice } from '../../../components/ui/Notice.tsx'
+import { PageHeader } from '../../../components/ui/PageHeader.tsx'
+import { SegmentedControl } from '../../../components/ui/SegmentedControl.tsx'
+import { Sheet } from '../../../components/ui/Sheet.tsx'
+import { COMPACT_LAYOUT_QUERY, useMediaQuery } from '../../../lib/browser/useMediaQuery.ts'
 import {
-  getNextDate,
-  getPreviousDate,
-  useHabitStore,
-} from '../../../stores/habitStore.ts'
-import type { HabitView } from '../../../stores/habitStore.ts'
-import { useRecurringTaskStore } from '../../../stores/recurringTaskStore.ts'
+  capitalizeFirst,
+  formatDateRange,
+  formatShortDateRange,
+  getTodayKey,
+} from '../../../lib/dates/dateLabels.ts'
 import type {
-  Habit,
-  HabitLog,
-  HabitOccurrenceResult,
-  HabitStatistics,
-  RecurringTask,
-} from '../../../types/domain.ts'
-import type { AiHabitDraft } from '../../../types/aiHabits.ts'
-import type {
-  HabitInput as HabitFormInput,
+  HabitInput,
   HabitLogInput,
-  HabitRange,
   HabitScheduleVersionInput,
-  RecurringTaskInput,
-  RecurringTaskScheduleVersionInput,
 } from '../../../services/habitValidation.ts'
+import { useCatalogStore } from '../../../stores/catalogStore.ts'
+import { useHabitStore, type HabitView } from '../../../stores/habitStore.ts'
+import type { AiHabitDraft } from '../../../types/aiHabits.ts'
+import type { Habit } from '../../../types/domain.ts'
 import {
-  describeSchedule,
-  formatHabitGoal,
-  formatHabitSummary,
-} from '../utils/habitRecurrence.ts'
+  getHistoryRange,
+  getStatisticsRange,
+  shiftHistoryRange,
+  shiftStatisticsDate,
+  type HistoryLength,
+  type StatisticsPeriod,
+} from '../utils/habitPeriods.ts'
+import { AiHabitPromptPanel } from './AiHabitPromptPanel.tsx'
+import { HabitFiltersSheet, type HabitFilters } from './HabitFiltersSheet.tsx'
 import { HabitForm } from './HabitForm.tsx'
+import { HabitHistoryView } from './HabitHistoryView.tsx'
 import { HabitNotesPanel } from './HabitNotesPanel.tsx'
-import { KoreaderStatsSetupPanel } from './KoreaderStatsSetupPanel.tsx'
-import { RecurringTaskForm } from './RecurringTaskForm.tsx'
+import type { HabitActions } from '../utils/habitActions.ts'
+import { HabitStatisticsView } from './HabitStatisticsView.tsx'
+import { HabitTodayView } from './HabitTodayView.tsx'
+import { HabitWeekStrip } from './HabitWeekStrip.tsx'
+import { RecurringTasksView } from './RecurringTasksView.tsx'
 
-const DATE_FORMATTER = new Intl.DateTimeFormat('es-CL', { dateStyle: 'full' })
-const SHORT_DATE_FORMATTER = new Intl.DateTimeFormat('es-CL', { dateStyle: 'medium' })
-const STAT_NUMBER_FORMATTER = new Intl.NumberFormat('es-CL', {
-  maximumFractionDigits: 2,
-})
+type OpenForm = { habit: Habit | null; mode: 'future' | 'habit' }
 
-const STATUS_LABELS: Record<HabitOccurrenceResult['status'], string> = {
-  completed: 'Completado',
-  missed: 'Incumplido',
-  partial: 'Parcial',
-  pending: 'Pendiente',
-  skipped: 'Omitido',
-}
+const EMPTY_FILTERS: HabitFilters = { relation: 'all', status: 'all', tracking: 'all' }
+const VIEW_OPTIONS: { label: string; value: HabitView }[] = [
+  { label: 'Hoy', value: 'today' },
+  { label: 'Historial', value: 'history' },
+  { label: 'Estadísticas', value: 'statistics' },
+  { label: 'Tareas recurrentes', value: 'tasks' },
+]
+const COMPACT_VIEW_OPTIONS = VIEW_OPTIONS.map((option) =>
+  option.value === 'tasks' ? { ...option, label: 'Tareas' } : option,
+)
+const HISTORY_OPTIONS: { label: string; value: `${HistoryLength}` }[] = [
+  { label: '14 días', value: '14' },
+  { label: '28 días', value: '28' },
+]
+const STATISTICS_OPTIONS: { label: string; value: StatisticsPeriod }[] = [
+  { label: 'Día', value: 'day' },
+  { label: 'Mes', value: 'month' },
+  { label: 'Año', value: 'year' },
+]
 
-const STATUS_STYLES: Record<HabitOccurrenceResult['status'], string> = {
-  completed: 'bg-success-soft text-success',
-  missed: 'bg-danger-soft text-danger',
-  partial: 'bg-warning-soft text-warning',
-  pending: 'bg-surface-strong text-ink-muted',
-  skipped: 'bg-brand-soft text-brand',
-}
-
-type HabitStatusFilter = 'all' | HabitOccurrenceResult['status']
-type HabitRelationFilter = 'all' | 'none' | 'subject' | 'personal_group'
-type HabitTrackingFilter = 'all' | Habit['trackingType']
-
-function parseLocalDate(value: string): Date {
-  const [year, month, day] = value.split('-').map(Number)
-  return new Date(year, month - 1, day)
-}
-
-function formatDate(value: string): string {
-  return DATE_FORMATTER.format(parseLocalDate(value))
-}
-
-function formatShortDate(value: string): string {
-  return SHORT_DATE_FORMATTER.format(parseLocalDate(value))
-}
-
-function formatStatisticTotal(habit: Habit, value: number): string {
-  const total = STAT_NUMBER_FORMATTER.format(value)
-  return habit.unit ? `${total} ${habit.unit}` : total
-}
-
-function statusLabel(status: HabitOccurrenceResult['status']): string {
-  return STATUS_LABELS[status]
-}
-
-function getTodayDate(): string {
-  const now = new Date()
-  return [
-    now.getFullYear(),
-    String(now.getMonth() + 1).padStart(2, '0'),
-    String(now.getDate()).padStart(2, '0'),
-  ].join('-')
-}
-
-interface HabitRowProps {
-  habit: Habit
-  isSaving: boolean
-  occurrence: HabitOccurrenceResult
-  onArchive: () => void
-  onEdit: () => void
-  onLog: (input: HabitLogInput) => Promise<void>
-  onNote: () => void
-  onPause: () => void
-  onScheduleChange: () => void
-}
-
-function HabitRow({
-  habit,
-  isSaving,
-  occurrence,
-  onArchive,
-  onEdit,
-  onLog,
-  onNote,
-  onPause,
-  onScheduleChange,
-}: HabitRowProps) {
-  const [value, setValue] = useState(occurrence.value ? String(occurrence.value) : '')
-  const isQuantitative = habit.trackingType !== 'boolean'
-  const relation = habit.subjectId
-    ? 'Asignatura relacionada'
-    : habit.personalGroupId
-      ? 'Grupo personal relacionado'
-      : 'Sin relación'
-
-  return (
-    <li className="border-b border-border px-4 py-4 last:border-b-0 sm:px-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span
-              aria-hidden="true"
-              className="size-3 shrink-0 rounded-full"
-              style={{ backgroundColor: habit.color ?? '#5E6B65' }}
-            />
-            <h3 className="break-words font-semibold text-ink">{habit.name}</h3>
-          </div>
-          <p className="mt-1 text-sm text-ink-muted">
-            {relation} · Meta:{' '}
-            {formatHabitGoal(habit.trackingType, occurrence.goalValue, habit.unit)}
-          </p>
-        </div>
-        <span
-          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_STYLES[occurrence.status]}`}
-        >
-          {statusLabel(occurrence.status)}
-        </span>
-      </div>
-      {isQuantitative ? (
-        <div className="mt-4 flex flex-wrap items-end gap-3">
-          <TextField
-            id={`habit-value-${habit.id}`}
-            label={`Avance en ${habit.unit ?? 'unidades'}`}
-            min="0"
-            onChange={(event) => setValue(event.target.value)}
-            type="number"
-            value={value}
-          />
-          <Button
-            disabled={!value || Number(value) < 0 || isSaving}
-            onClick={() =>
-              void onLog({
-                habitId: habit.id,
-                localDate: occurrence.localDate,
-                status: 'completed',
-                value: Number(value),
-                source: 'manual',
-                externalId: null,
-              })
-            }
-          >
-            Registrar
-          </Button>
-        </div>
-      ) : (
-        <div className="mt-4 flex flex-wrap gap-3">
-          <Button
-            disabled={isSaving}
-            onClick={() =>
-              void onLog({
-                habitId: habit.id,
-                localDate: occurrence.localDate,
-                status: 'completed',
-                value: 1,
-                source: 'manual',
-                externalId: null,
-              })
-            }
-          >
-            Completar
-          </Button>
-          <Button
-            disabled={isSaving}
-            onClick={() =>
-              void onLog({
-                habitId: habit.id,
-                localDate: occurrence.localDate,
-                status: 'skipped',
-                value: 0,
-                source: 'manual',
-                externalId: null,
-              })
-            }
-            variant="secondary"
-          >
-            Omitir
-          </Button>
-        </div>
-      )}
-      <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 border-t border-border pt-3 text-sm">
-        {habit.notePolicy !== 'none' ? (
-          <button
-            className="font-semibold text-brand hover:underline focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft"
-            onClick={onNote}
-            type="button"
-          >
-            Notas
-          </button>
-        ) : null}
-        <button
-          className="font-semibold text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft"
-          onClick={onEdit}
-          type="button"
-        >
-          Editar
-        </button>
-        <button
-          className="font-semibold text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft"
-          onClick={onScheduleChange}
-          type="button"
-        >
-          Cambiar regla futura
-        </button>
-        <button
-          className="font-semibold text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft"
-          onClick={onPause}
-          type="button"
-        >
-          {habit.lifecycleStatus === 'paused' ? 'Reanudar' : 'Pausar'}
-        </button>
-        <button
-          className="font-semibold text-danger hover:underline focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-danger-soft"
-          onClick={onArchive}
-          type="button"
-        >
-          Archivar
-        </button>
-      </div>
-    </li>
-  )
-}
-
-function formatDatePart(value: number): string {
-  return String(value).padStart(2, '0')
-}
-
-function getStatisticsRange(
-  dateValue: string,
-  period: 'day' | 'month' | 'year',
-): HabitRange {
-  const date = parseLocalDate(dateValue)
-  if (period === 'day') return { endDate: dateValue, startDate: dateValue }
-
-  if (period === 'month') {
-    const year = date.getFullYear()
-    const month = date.getMonth() + 1
-    const lastDay = new Date(year, month, 0).getDate()
-    const today = getTodayDate()
-    const currentMonth = today.slice(0, 7) === `${year}-${formatDatePart(month)}`
-    return {
-      endDate: currentMonth
-        ? today
-        : `${year}-${formatDatePart(month)}-${formatDatePart(lastDay)}`,
-      startDate: `${year}-${formatDatePart(month)}-01`,
-    }
-  }
-
-  const today = getTodayDate()
-  const endDate = today.startsWith(`${date.getFullYear()}-`) ? today : `${date.getFullYear()}-12-31`
-  return {
-    endDate,
-    startDate: `${date.getFullYear()}-01-01`,
-  }
-}
-
-function HabitListSkeleton() {
-  return (
-    <div
-      aria-busy="true"
-      aria-label="Cargando hábitos"
-      className="space-y-5"
-      role="status"
-    >
-      <span className="sr-only">Cargando hábitos…</span>
-      {[0, 1].map((groupIndex) => (
-        <section
-          aria-hidden="true"
-          className="overflow-hidden rounded-panel border border-border bg-surface"
-          key={groupIndex}
-        >
-          <div className="border-b border-border px-4 py-3 sm:px-5">
-            <div className="motion-safe:animate-pulse h-5 w-28 rounded bg-surface-strong" />
-          </div>
-          <div className="divide-y divide-border">
-            {[0, 1].map((rowIndex) => (
-              <div className="space-y-4 px-4 py-4 sm:px-5" key={rowIndex}>
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <div className="motion-safe:animate-pulse h-5 w-3/4 rounded bg-surface-strong" />
-                    <div className="motion-safe:animate-pulse h-4 w-1/2 rounded bg-surface-subtle" />
-                  </div>
-                  <div className="motion-safe:animate-pulse h-6 w-24 rounded-full bg-surface-strong" />
-                </div>
-                <div className="motion-safe:animate-pulse h-11 w-32 rounded-control bg-surface-subtle" />
-              </div>
-            ))}
-          </div>
-        </section>
-      ))}
-    </div>
-  )
-}
-
-function TodayView({
-  date,
-  habits,
-  isSaving,
-  occurrences,
-  search,
-  onArchive,
-  onEdit,
-  onLog,
-  onNote,
-  onPause,
-  onScheduleChange,
-  statusFilter = 'all',
-}: {
-  date: string
-  habits: Habit[]
-  isSaving: boolean
-  occurrences: HabitOccurrenceResult[]
-  search: string
-  onArchive: (habit: Habit) => void
-  onEdit: (habit: Habit) => void
-  onLog: (input: HabitLogInput) => Promise<void>
-  onNote: (habit: Habit) => void
-  onPause: (habit: Habit) => void
-  onScheduleChange: (habit: Habit) => void
-  statusFilter?: HabitStatusFilter
-}) {
-  const visibleHabits = habits.filter((habit) =>
-    habit.name.toLocaleLowerCase('es').includes(search.trim().toLocaleLowerCase('es')),
-  )
-  const visibleOccurrences = occurrences.filter(
-    (occurrence) =>
-      visibleHabits.some((habit) => habit.id === occurrence.habitId) &&
-      (statusFilter === 'all' || occurrence.status === statusFilter),
-  )
-  const groups = (['pending', 'partial', 'completed', 'skipped', 'missed'] as const)
-    .map((status) => ({
-      items: visibleOccurrences.filter((occurrence) => occurrence.status === status),
-      status,
-    }))
-    .filter((group) => group.items.length > 0)
-
-  if (habits.length === 0) {
-    return (
-      <EmptyState
-        description="Crea tu primer hábito para comenzar a registrar avances."
-        title="Todavía no tienes hábitos"
-      />
-    )
-  }
-
-  if (visibleOccurrences.length === 0) {
-    return (
-      <EmptyState
-        description={`No hay hábitos programados para ${formatShortDate(date)} con este filtro.`}
-        title="Sin hábitos para hoy"
-      />
-    )
-  }
-
-  return (
-    <div className="space-y-5">
-      {groups.map((group) => (
-        <section
-          aria-labelledby={`habit-status-${group.status}`}
-          className="overflow-hidden rounded-panel border border-border bg-surface"
-          key={group.status}
-        >
-          <div className="border-b border-border px-4 py-3 sm:px-5">
-            <h2 className="font-semibold text-ink" id={`habit-status-${group.status}`}>
-              {statusLabel(group.status)}
-            </h2>
-          </div>
-          <ul>
-            {group.items.map((occurrence) => {
-              const habit = visibleHabits.find((item) => item.id === occurrence.habitId)
-              if (!habit) return null
-              return (
-                <HabitRow
-                  habit={habit}
-                  isSaving={isSaving}
-                  key={occurrence.id}
-                  occurrence={occurrence}
-                  onArchive={() => onArchive(habit)}
-                  onEdit={() => onEdit(habit)}
-                  onLog={onLog}
-                  onNote={() => onNote(habit)}
-                  onPause={() => onPause(habit)}
-                  onScheduleChange={() => onScheduleChange(habit)}
-                />
-              )
-            })}
-          </ul>
-        </section>
-      ))}
-    </div>
-  )
-}
-
-function HistoryView({
-  habits,
-  occurrences,
-  range,
-  onDateChange,
-  onLog,
-}: {
-  habits: Habit[]
-  occurrences: HabitOccurrenceResult[]
-  range: HabitRange
-  onDateChange: (field: 'startDate' | 'endDate', value: string) => void
-  onLog: (input: HabitLogInput) => Promise<void>
-}) {
-  const dates: string[] = []
-  for (
-    let date = range.startDate;
-    date <= range.endDate && dates.length < 31;
-    date = getNextDate(date)
-  )
-    dates.push(date)
-  const getResult = (habitId: string, date: string) =>
-    occurrences.find(
-      (occurrence) => occurrence.habitId === habitId && occurrence.localDate === date,
-    )
-
-  return (
-    <div className="space-y-5">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <TextField
-          id="history-start"
-          label="Desde"
-          onChange={(event) => onDateChange('startDate', event.target.value)}
-          type="date"
-          value={range.startDate}
-        />
-        <TextField
-          id="history-end"
-          label="Hasta"
-          onChange={(event) => onDateChange('endDate', event.target.value)}
-          type="date"
-          value={range.endDate}
-        />
-      </div>
-      <section
-        aria-label="Historial de hábitos"
-        className="overflow-x-auto rounded-panel border border-border bg-surface"
-      >
-        {habits.length === 0 ? (
-          <EmptyState
-            description="Crea un hábito para consultar su historial."
-            title="Historial vacío"
-          />
-        ) : (
-          <table className="min-w-[44rem] w-full text-left text-sm">
-            <thead className="border-b border-border bg-surface-subtle">
-              <tr>
-                <th className="px-4 py-3 font-semibold text-ink">Hábito</th>
-                {dates.map((date) => (
-                  <th
-                    className="px-3 py-3 text-center font-semibold text-ink"
-                    key={date}
-                  >
-                    {date.slice(8)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {habits.map((habit) => (
-                <tr key={habit.id}>
-                  <th className="max-w-48 px-4 py-3 font-semibold text-ink">
-                    {habit.name}
-                  </th>
-                  {dates.map((date) => {
-                    const result = getResult(habit.id, date)
-                    return (
-                      <td className="px-2 py-2 text-center" key={date}>
-                        {result ? (
-                          <button
-                            aria-label={`${habit.name}, ${date}: ${statusLabel(result.status)}`}
-                            className={`min-h-11 min-w-11 rounded-control px-2 text-xs font-semibold ${STATUS_STYLES[result.status]} focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft`}
-                            onClick={() =>
-                              void onLog({
-                                habitId: habit.id,
-                                localDate: date,
-                                status:
-                                  result.status === 'completed'
-                                    ? 'skipped'
-                                    : 'completed',
-                                value:
-                                  result.status === 'completed'
-                                    ? 0
-                                    : habit.trackingType === 'boolean'
-                                      ? 1
-                                      : habit.goalValue,
-                                source: 'manual',
-                                externalId: null,
-                              })
-                            }
-                            type="button"
-                          >
-                            {statusLabel(result.status)}
-                          </button>
-                        ) : (
-                          <span className="text-ink-subtle">—</span>
-                        )}
-                      </td>
-                    )
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
-    </div>
-  )
-}
-
-function StatisticsView({
-  habits,
-  visibleHabits,
-  logs,
-  statistics,
-  range,
-  period,
-  onConfigured,
-  onDateChange,
-  onPeriodChange,
-}: {
-  habits: Habit[]
-  visibleHabits: Habit[]
-  logs: HabitLog[]
-  statistics: HabitStatistics[]
-  range: HabitRange
-  period: 'day' | 'month' | 'year'
-  onConfigured: () => void
-  onDateChange: (field: 'startDate' | 'endDate', value: string) => void
-  onPeriodChange: (period: 'day' | 'month' | 'year') => void
-}) {
-  return (
-    <div className="space-y-5">
-      <KoreaderStatsSetupPanel habits={habits} onConfigured={onConfigured} />
-      <div
-        aria-label="Periodo de estadísticas"
-        className="grid grid-cols-3 gap-2 rounded-panel border border-border bg-surface-subtle p-2"
-        role="group"
-      >
-        {([
-          ['day', 'Día'],
-          ['month', 'Mes'],
-          ['year', 'Año'],
-        ] as const).map(([value, label]) => (
-          <button
-            aria-pressed={period === value}
-            className={`min-h-11 rounded-control px-3 text-sm font-semibold focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft ${period === value ? 'bg-brand text-surface' : 'text-ink-muted hover:bg-surface hover:text-ink'}`}
-            key={value}
-            onClick={() => onPeriodChange(value)}
-            type="button"
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <TextField
-          id="stats-start"
-          label="Desde"
-          onChange={(event) => onDateChange('startDate', event.target.value)}
-          type="date"
-          value={range.startDate}
-        />
-        <TextField
-          id="stats-end"
-          label="Hasta"
-          onChange={(event) => onDateChange('endDate', event.target.value)}
-          type="date"
-          value={range.endDate}
-        />
-      </div>
-      {statistics.length === 0 ? (
-        <EmptyState
-          description="Activa las estadísticas en un hábito para ver su evolución."
-          title="Estadísticas desactivadas"
-        />
-      ) : (
-        <div className="grid gap-5 lg:grid-cols-2">
-          {statistics.map((stat) => {
-            const habit = visibleHabits.find((item) => item.id === stat.habitId)
-            if (!habit) return null
-            return (
-              <section
-                className="rounded-panel border border-border bg-surface p-5"
-                key={stat.habitId}
-              >
-                <h2 className="text-lg font-bold text-ink">{habit.name}</h2>
-                <p className="mt-1 text-sm text-ink-muted">
-                  {formatHabitSummary(habit)}
-                </p>
-                {logs.some(
-                  (log) =>
-                    log.habitId === habit.id &&
-                    log.source === 'koreader' &&
-                    log.localDate >= range.startDate &&
-                    log.localDate <= range.endDate,
-                ) ? (
-                  <span className="mt-3 inline-flex rounded-full bg-brand-soft px-2.5 py-1 text-xs font-semibold text-brand">
-                    Datos de KOReader
-                  </span>
-                ) : null}
-                <dl className="mt-5 grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
-                  <div>
-                    <dt className="text-ink-muted">Racha actual</dt>
-                    <dd className="mt-1 text-xl font-bold text-ink">
-                      {stat.currentStreak}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-ink-muted">Mejor racha</dt>
-                    <dd className="mt-1 text-xl font-bold text-ink">
-                      {stat.bestStreak}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-ink-muted">Cumplimiento</dt>
-                    <dd className="mt-1 text-xl font-bold text-ink">
-                      {stat.completionPercentage === null
-                        ? '—'
-                        : `${Math.round(stat.completionPercentage)}%`}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-ink-muted">Total</dt>
-                    <dd className="mt-1 text-xl font-bold text-ink">
-                      {formatStatisticTotal(habit, stat.totalValue)}
-                    </dd>
-                  </div>
-                </dl>
-                <p className="mt-5 text-sm text-ink-muted">
-                  {stat.completedCount} completados · {stat.partialCount} parciales ·{' '}
-                  {stat.skippedCount} omitidos · {stat.missedCount} incumplidos
-                </p>
-              </section>
-            )
-          })}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function taskIsOverdue(task: RecurringTask, today: string): boolean {
-  return task.nextDueDate < today
-}
-
-function RecurringTasksView({
-  personalGroups,
-  subjects,
-}: {
-  personalGroups: Pick<{ id: string; name: string }, 'id' | 'name'>[]
-  subjects: Pick<{ id: string; name: string }, 'id' | 'name'>[]
-}) {
-  const tasks = useRecurringTaskStore((state) => state.tasks)
-  const taskOccurrences = useRecurringTaskStore((state) => state.occurrences)
-  const isLoading = useRecurringTaskStore((state) => state.isLoading)
-  const isSaving = useRecurringTaskStore((state) => state.isSaving)
-  const error = useRecurringTaskStore((state) => state.error)
-  const includeArchived = useRecurringTaskStore((state) => state.includeArchived)
-  const load = useRecurringTaskStore((state) => state.load)
-  const completeTask = useRecurringTaskStore((state) => state.completeTask)
-  const rescheduleTask = useRecurringTaskStore((state) => state.rescheduleTask)
-  const createTask = useRecurringTaskStore((state) => state.createTask)
-  const updateTask = useRecurringTaskStore((state) => state.updateTask)
-  const updateScheduleVersion = useRecurringTaskStore(
-    (state) => state.updateScheduleVersion,
-  )
-  const updateLifecycle = useRecurringTaskStore((state) => state.updateLifecycle)
-  const setIncludeArchived = useRecurringTaskStore((state) => state.setIncludeArchived)
-  const [formOpen, setFormOpen] = useState(false)
-  const [editingTask, setEditingTask] = useState<RecurringTask | null>(null)
-  const [futureTask, setFutureTask] = useState<RecurringTask | null>(null)
-  const [rescheduling, setRescheduling] = useState<string | null>(null)
-  const [rescheduledDate, setRescheduledDate] = useState('')
-  const [taskToArchive, setTaskToArchive] = useState<RecurringTask | null>(null)
-  const today = getTodayDate()
-
-  useEffect(() => {
-    void load()
-  }, [load])
-
-  const saveTask = async (input: RecurringTaskInput) => {
-    const saved = editingTask
-      ? await updateTask(editingTask.id, input)
-      : await createTask(input)
-    if (saved) {
-      setFormOpen(false)
-      setEditingTask(null)
-    }
-  }
-  const saveFutureTaskRule = async (input: RecurringTaskScheduleVersionInput) => {
-    const saved = await updateScheduleVersion(input)
-    if (saved) {
-      setFormOpen(false)
-      setFutureTask(null)
-    }
-  }
-  const confirmArchiveTask = async () => {
-    if (!taskToArchive) return
-    const archived = await updateLifecycle(taskToArchive.id, 'archived')
-    if (archived) setTaskToArchive(null)
-  }
-
-  if (formOpen)
-    return (
-      <RecurringTaskForm
-        isLoading={isSaving}
-        onCancel={() => {
-          setFormOpen(false)
-          setEditingTask(null)
-          setFutureTask(null)
-        }}
-        onSubmit={saveTask}
-        onSubmitFuture={saveFutureTaskRule}
-        mode={futureTask ? 'future' : 'task'}
-        personalGroups={personalGroups}
-        subjects={subjects}
-        task={futureTask ?? editingTask}
-      />
-    )
-
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-sm text-ink-muted">
-            Compromisos que permanecen pendientes o vencidos hasta gestionarlos.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-ink">
-            <input
-              checked={includeArchived}
-              className="size-4 accent-brand"
-              onChange={(event) => {
-                setIncludeArchived(event.target.checked)
-                void load(true)
-              }}
-              type="checkbox"
-            />
-            Incluir archivadas
-          </label>
-          <Button
-            onClick={() => {
-              setEditingTask(null)
-              setFutureTask(null)
-              setFormOpen(true)
-            }}
-          >
-            Nueva tarea
-          </Button>
-        </div>
-      </div>
-      {error ? (
-        <p
-          className="rounded-control bg-danger-soft px-3 py-2 text-sm text-danger"
-          role="alert"
-        >
-          {error}
-        </p>
-      ) : null}
-      {isLoading && tasks.length === 0 ? (
-        <p
-          className="rounded-panel border border-border bg-surface px-5 py-8 text-sm text-ink-muted"
-          role="status"
-        >
-          Cargando tareas recurrentes…
-        </p>
-      ) : null}
-      {!isLoading && tasks.length === 0 ? (
-        <EmptyState
-          description="Crea una tarea que vuelva a aparecer cuando la necesites."
-          title="No hay tareas recurrentes"
-        />
-      ) : null}
-      {tasks.length > 0 ? (
-        <div className="overflow-hidden rounded-panel border border-border bg-surface">
-          <ul className="divide-y divide-border">
-            {tasks.map((task) => {
-              const overdue = taskIsOverdue(task, today)
-              return (
-                <li className="px-4 py-4 sm:px-5" key={task.id}>
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <h2 className="font-semibold text-ink">{task.title}</h2>
-                      <p className="mt-1 text-sm text-ink-muted">
-                        {describeSchedule(task.schedule)} · Próxima fecha:{' '}
-                        {formatShortDate(task.nextDueDate)}
-                      </p>
-                    </div>
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-xs font-semibold ${overdue ? 'bg-danger-soft text-danger' : 'bg-warning-soft text-warning'}`}
-                    >
-                      {overdue ? 'Vencida' : 'Pendiente'}
-                    </span>
-                  </div>
-                  <div className="mt-4 flex flex-wrap gap-3">
-                    <Button
-                      disabled={isSaving}
-                      onClick={() => void completeTask(task.id, task.nextDueDate)}
-                    >
-                      Completar
-                    </Button>
-                    <Button
-                      disabled={isSaving}
-                      onClick={() => {
-                        setRescheduling(task.id)
-                        setRescheduledDate(getNextDate(task.nextDueDate))
-                      }}
-                      variant="secondary"
-                    >
-                      Reprogramar
-                    </Button>
-                    <Button
-                      disabled={isSaving}
-                      onClick={() => {
-                        setFutureTask(null)
-                        setEditingTask(task)
-                        setFormOpen(true)
-                      }}
-                      variant="ghost"
-                    >
-                      Editar
-                    </Button>
-                    <Button
-                      disabled={isSaving}
-                      onClick={() => setTaskToArchive(task)}
-                      variant="ghost"
-                    >
-                      Archivar
-                    </Button>
-                    <Button
-                      disabled={isSaving}
-                      onClick={() => {
-                        setEditingTask(null)
-                        setFutureTask(task)
-                        setFormOpen(true)
-                      }}
-                      variant="ghost"
-                    >
-                      Cambiar regla futura
-                    </Button>
-                  </div>
-                  {rescheduling === task.id ? (
-                    <div className="mt-4 flex flex-wrap items-end gap-3 border-t border-border pt-4">
-                      <TextField
-                        id={`reschedule-${task.id}`}
-                        label="Nueva fecha"
-                        onChange={(event) => setRescheduledDate(event.target.value)}
-                        type="date"
-                        value={rescheduledDate}
-                      />
-                      <Button
-                        disabled={!rescheduledDate || isSaving}
-                        onClick={() =>
-                          void rescheduleTask(
-                            task.id,
-                            task.nextDueDate,
-                            rescheduledDate,
-                          )
-                        }
-                      >
-                        Guardar fecha
-                      </Button>
-                      <Button onClick={() => setRescheduling(null)} variant="ghost">
-                        Cancelar
-                      </Button>
-                    </div>
-                  ) : null}
-                </li>
-              )
-            })}
-          </ul>
-        </div>
-      ) : null}
-      {taskOccurrences.length > 0 ? (
-        <section
-          aria-labelledby="recurring-task-history-title"
-          className="rounded-panel border border-border bg-surface"
-        >
-          <div className="border-b border-border px-4 py-3 sm:px-5">
-            <h2 className="font-semibold text-ink" id="recurring-task-history-title">
-              Historial de tareas
-            </h2>
-          </div>
-          <ul className="divide-y divide-border">
-            {taskOccurrences.slice(0, 30).map((occurrence) => {
-              const task = tasks.find((item) => item.id === occurrence.recurringTaskId)
-              return (
-                <li
-                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm sm:px-5"
-                  key={occurrence.id}
-                >
-                  <span className="text-ink">
-                    {task?.title ?? 'Tarea no disponible'} · {occurrence.dueDate}
-                  </span>
-                  <span className="font-semibold text-ink-muted">
-                    {occurrence.status === 'completed'
-                      ? 'Completada'
-                      : `Reprogramada para ${occurrence.rescheduledTo ?? 'otra fecha'}`}
-                  </span>
-                </li>
-              )
-            })}
-          </ul>
-        </section>
-      ) : null}
-      <ConfirmDialog
-        confirmLabel="Archivar tarea"
-        description="La tarea dejará de aparecer en la lista activa, pero conservará su historial."
-        error={error}
-        isLoading={isSaving}
-        loadingLabel="Archivando…"
-        onCancel={() => setTaskToArchive(null)}
-        onConfirm={confirmArchiveTask}
-        open={taskToArchive !== null}
-        title={`¿Archivar ${taskToArchive?.title ?? 'esta tarea'}?`}
-      />
-    </div>
-  )
+function getRelationKind(habit: Habit): Exclude<HabitFilters['relation'], 'all'> {
+  if (habit.subjectId) return 'subject'
+  return habit.personalGroupId ? 'personal_group' : 'none'
 }
 
 export function HabitsPage() {
+  const isCompact = useMediaQuery(COMPACT_LAYOUT_QUERY)
   const habits = useHabitStore((state) => state.habits)
   const logs = useHabitStore((state) => state.logs)
   const occurrences = useHabitStore((state) => state.occurrences)
@@ -962,6 +77,7 @@ export function HabitsPage() {
   const range = useHabitStore((state) => state.range)
   const selectedDate = useHabitStore((state) => state.selectedDate)
   const view = useHabitStore((state) => state.view)
+  const isLoaded = useHabitStore((state) => state.isLoaded)
   const isLoading = useHabitStore((state) => state.isLoading)
   const isSaving = useHabitStore((state) => state.isSaving)
   const error = useHabitStore((state) => state.error)
@@ -974,435 +90,437 @@ export function HabitsPage() {
   const updateLifecycle = useHabitStore((state) => state.updateLifecycle)
   const updateScheduleVersion = useHabitStore((state) => state.updateScheduleVersion)
   const saveLog = useHabitStore((state) => state.saveLog)
+  const deleteLog = useHabitStore((state) => state.deleteLog)
   const setView = useHabitStore((state) => state.setView)
-  const setRange = useHabitStore((state) => state.setRange)
   const setSearch = useHabitStore((state) => state.setSearch)
   const setIncludeArchived = useHabitStore((state) => state.setIncludeArchived)
   const clearError = useHabitStore((state) => state.clearError)
-  const catalogLoaded = useCatalogStore((state) => state.isLoaded)
   const catalogError = useCatalogStore((state) => state.error)
   const subjects = useCatalogStore((state) => state.subjects)
   const personalGroups = useCatalogStore((state) => state.personalGroups)
   const loadCatalog = useCatalogStore((state) => state.load)
-  const [formOpen, setFormOpen] = useState(false)
-  const [aiPanelOpen, setAiPanelOpen] = useState(false)
-  const [editingHabit, setEditingHabit] = useState<Habit | null>(null)
-  const [futureHabit, setFutureHabit] = useState<Habit | null>(null)
+  const [openForm, setOpenForm] = useState<OpenForm | null>(null)
+  const [isAiPanelOpen, setIsAiPanelOpen] = useState(false)
+  const [areFiltersOpen, setAreFiltersOpen] = useState(false)
+  const [isCreatingTask, setIsCreatingTask] = useState(false)
   const [notesHabit, setNotesHabit] = useState<Habit | null>(null)
   const [habitToArchive, setHabitToArchive] = useState<Habit | null>(null)
-  const [statusFilter, setStatusFilter] = useState<HabitStatusFilter>('all')
-  const [relationFilter, setRelationFilter] = useState<HabitRelationFilter>('all')
-  const [trackingFilter, setTrackingFilter] = useState<HabitTrackingFilter>('all')
-  const [filtersOpen, setFiltersOpen] = useState(false)
-  const [statisticsPeriod, setStatisticsPeriod] = useState<'day' | 'month' | 'year'>('day')
+  const [filters, setFilters] = useState<HabitFilters>(EMPTY_FILTERS)
+  const [historyLength, setHistoryLength] = useState<HistoryLength>(14)
+  const [statisticsPeriod, setStatisticsPeriod] = useState<StatisticsPeriod>('month')
+  const today = getTodayKey()
 
   useEffect(() => {
     void loadCatalog()
-    if (view !== 'tasks') void load(view === 'today' ? getTodayDate() : undefined)
-  }, [load, loadCatalog, view])
+  }, [loadCatalog])
 
+  // Every view starts at its own current period instead of a stale selection.
   useEffect(() => {
-    if (view === 'history' && range.startDate === range.endDate) {
-      void loadRange(
-        { startDate: getPreviousDate(selectedDate), endDate: selectedDate },
-        true,
-      )
+    const currentDate = getTodayKey()
+    if (view === 'today') void load(currentDate)
+    if (view === 'history') void loadRange(getHistoryRange(currentDate, 14))
+    if (view === 'statistics') {
+      void loadRange(getStatisticsRange(currentDate, 'month', currentDate))
     }
-  }, [loadRange, range.endDate, range.startDate, selectedDate, view])
+  }, [load, loadRange, view])
 
-  const selectedOccurrenceDate = occurrences.filter(
-    (occurrence) => occurrence.localDate === selectedDate,
+  const normalizedSearch = search.trim().toLocaleLowerCase('es')
+  const visibleHabits = habits.filter(
+    (habit) =>
+      habit.name.toLocaleLowerCase('es').includes(normalizedSearch) &&
+      (filters.tracking === 'all' || habit.trackingType === filters.tracking) &&
+      (filters.relation === 'all' || getRelationKind(habit) === filters.relation),
   )
-  const visibleHabits = habits.filter((habit) => {
-    const normalizedSearch = search.trim().toLocaleLowerCase('es')
-    const relation = habit.subjectId
-      ? 'subject'
-      : habit.personalGroupId
-        ? 'personal_group'
-        : 'none'
-
-    return (
-      (!normalizedSearch ||
-        habit.name.toLocaleLowerCase('es').includes(normalizedSearch)) &&
-      (trackingFilter === 'all' || habit.trackingType === trackingFilter) &&
-      (relationFilter === 'all' || relation === relationFilter)
-    )
-  })
+  const visibleHabitIds = new Set(visibleHabits.map((habit) => habit.id))
+  const dayOccurrences = occurrences.filter(
+    (occurrence) =>
+      occurrence.localDate === selectedDate && visibleHabitIds.has(occurrence.habitId),
+  )
+  const filteredDayOccurrences = dayOccurrences.filter(
+    (occurrence) => filters.status === 'all' || occurrence.status === filters.status,
+  )
   const activeFilterCount =
-    Number(search.trim().length > 0) +
-    Number(statusFilter !== 'all') +
-    Number(trackingFilter !== 'all') +
-    Number(relationFilter !== 'all') +
+    Number(normalizedSearch.length > 0) +
+    Number(view === 'today' && filters.status !== 'all') +
+    Number(filters.tracking !== 'all') +
+    Number(filters.relation !== 'all') +
     Number(includeArchived)
-  const currentDateLabel = formatDate(selectedDate)
+  // Saving reloads in place; only a new period shows the skeleton.
+  const isPeriodLoading =
+    (isLoading && !isSaving && !notesHabit) || (!isLoaded && !error)
+  const isDialogOpen = Boolean(
+    openForm || isAiPanelOpen || notesHabit || habitToArchive,
+  )
 
-  const navigateDate = (date: string) => {
-    if (view === 'statistics') setStatisticsPeriod('day')
-    setRange({ startDate: date, endDate: date })
-    void load(date, true)
+  const changeHistoryLength = (length: HistoryLength) => {
+    setHistoryLength(length)
+    void loadRange(getHistoryRange(range.endDate, length))
   }
-  const changeStatisticsPeriod = (period: 'day' | 'month' | 'year') => {
+  const changeStatisticsPeriod = (period: StatisticsPeriod) => {
     setStatisticsPeriod(period)
-    const nextRange = getStatisticsRange(selectedDate, period)
-    setRange(nextRange)
-    void loadRange(nextRange, true)
+    void loadRange(getStatisticsRange(range.endDate, period, today))
   }
-  const changeRange = (field: 'startDate' | 'endDate', value: string) => {
-    const nextRange = { ...range, [field]: value }
-    if (view === 'statistics') setStatisticsPeriod('day')
-    setRange(nextRange)
-    if (value && nextRange.startDate <= nextRange.endDate)
-      void loadRange(nextRange, true)
+  const shiftPeriod = (direction: -1 | 1) => {
+    void loadRange(
+      view === 'history'
+        ? shiftHistoryRange(range, historyLength, direction, today)
+        : getStatisticsRange(
+            shiftStatisticsDate(range.startDate, statisticsPeriod, direction),
+            statisticsPeriod,
+            today,
+          ),
+    )
+  }
+  const changeView = (nextView: HabitView) => {
+    if (nextView === view) return
+    clearError()
+    setHistoryLength(14)
+    setStatisticsPeriod('month')
+    setView(nextView)
   }
   const toggleArchived = (nextValue: boolean) => {
     setIncludeArchived(nextValue)
-    void load(selectedDate, true)
+    void loadRange(range, true)
   }
-  const saveHabit = async (input: HabitFormInput) => {
-    const saved = editingHabit
-      ? await updateHabit(editingHabit.id, input)
+  const clearFilters = () => {
+    setFilters(EMPTY_FILTERS)
+    setSearch('')
+    if (includeArchived) toggleArchived(false)
+  }
+  const openHabitForm = (form: OpenForm) => {
+    clearError()
+    setOpenForm(form)
+  }
+  const closeForm = () => {
+    clearError()
+    setOpenForm(null)
+  }
+  const saveHabit = async (input: HabitInput) => {
+    const saved = openForm?.habit
+      ? await updateHabit(openForm.habit.id, input)
       : await createHabit(input)
-    if (saved) {
-      setFormOpen(false)
-      setEditingHabit(null)
-    }
+    if (saved) closeForm()
   }
   const saveFutureRule = async (input: HabitScheduleVersionInput) => {
-    const saved = await updateScheduleVersion(input)
-    if (saved) {
-      setFormOpen(false)
-      setFutureHabit(null)
+    if (await updateScheduleVersion(input)) closeForm()
+  }
+  const saveAiDrafts = async (drafts: AiHabitDraft[]) => {
+    const failedIndexes: number[] = []
+    let created = 0
+    for (const [index, draft] of drafts.entries()) {
+      if (await createHabit(draft.input)) created += 1
+      else failedIndexes.push(index)
     }
+    if (failedIndexes.length === 0) setIsAiPanelOpen(false)
+    return { created, failedIndexes }
   }
-  const confirmArchiveHabit = async () => {
-    if (!habitToArchive) return
-    const archived = await updateLifecycle(habitToArchive.id, 'archived')
-    if (archived) setHabitToArchive(null)
+  const getRelationName = (habit: Habit): string | null =>
+    subjects.find((subject) => subject.id === habit.subjectId)?.name ??
+    personalGroups.find((group) => group.id === habit.personalGroupId)?.name ??
+    null
+  const handleLog = (input: HabitLogInput) => void saveLog(input)
+  const handleRemoveLog = (logId: string) => void deleteLog(logId)
+
+  const habitActions: HabitActions = {
+    onArchive: (habit) => {
+      clearError()
+      setHabitToArchive(habit)
+    },
+    onEdit: (habit) => openHabitForm({ habit, mode: 'habit' }),
+    onNote: setNotesHabit,
+    onPauseToggle: (habit) =>
+      void updateLifecycle(
+        habit.id,
+        habit.lifecycleStatus === 'active' ? 'paused' : 'active',
+      ),
+    onScheduleChange: (habit) => openHabitForm({ habit, mode: 'future' }),
   }
-  const saveHabitLog = async (input: HabitLogInput) => {
-    await saveLog(input)
+  const filtersLabel = `Filtros${activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}`
+  const openNewHabit = () => openHabitForm({ habit: null, mode: 'habit' })
+  const openAiPanel = () => {
+    clearError()
+    setIsAiPanelOpen(true)
   }
 
-  const title =
-    view === 'today'
-      ? 'Hoy'
-      : view === 'history'
-        ? 'Historial'
-        : view === 'statistics'
-          ? 'Estadísticas'
-          : 'Tareas recurrentes'
+  const renderHeaderActions = () => {
+    if (view === 'tasks') {
+      return (
+        <Button icon="plus" onClick={() => setIsCreatingTask(true)}>
+          Nueva tarea
+        </Button>
+      )
+    }
+
+    if (isCompact) {
+      return (
+        <>
+          <IconButton
+            className={activeFilterCount > 0 ? 'bg-brand-soft text-brand-strong' : undefined}
+            icon="filter"
+            label={filtersLabel}
+            onClick={() => setAreFiltersOpen(true)}
+          />
+          <IconButton
+            icon="plus"
+            label="Nuevo hábito"
+            onClick={openNewHabit}
+            variant="primary"
+          />
+          <IconButton
+            icon="assistant"
+            label="Agregar con IA"
+            onClick={openAiPanel}
+            variant="outline"
+          />
+        </>
+      )
+    }
+
+    return (
+      <>
+        <Button icon="plus" onClick={openNewHabit}>
+          Nuevo hábito
+        </Button>
+        <Button icon="assistant" onClick={openAiPanel} variant="secondary">
+          Agregar con IA
+        </Button>
+      </>
+    )
+  }
 
   return (
-    <section aria-labelledby="habits-page-title" className="space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-sm font-semibold uppercase tracking-[0.12em] text-brand">
-            Seguimiento personal
-          </p>
-          <h1
-            className="mt-2 text-3xl font-bold tracking-tight text-ink"
-            id="habits-page-title"
-          >
-            Hábitos
-          </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-ink-muted">
-            Registra tus avances, conserva tu historial y revisa tus objetivos con
-            claridad.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-3">
+    <section aria-labelledby="habits-page-title" className="mx-auto max-w-4xl space-y-4">
+      <PageHeader
+        actions={renderHeaderActions()}
+        title="Hábitos"
+        titleId="habits-page-title"
+      />
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SegmentedControl
+          kind="current"
+          label="Vistas de hábitos"
+          onChange={changeView}
+          options={isCompact ? COMPACT_VIEW_OPTIONS : VIEW_OPTIONS}
+          stretch={isCompact}
+          value={view}
+        />
+        {view !== 'tasks' && !isCompact ? (
           <Button
-            onClick={() => {
-              setEditingHabit(null)
-              setFutureHabit(null)
-              setFormOpen(true)
-            }}
+            icon="filter"
+            onClick={() => setAreFiltersOpen(true)}
+            variant="secondary"
           >
-            Nuevo hábito
+            {filtersLabel}
           </Button>
-          <Button onClick={() => setAiPanelOpen(true)} variant="secondary">
-            Agregar con IA
-          </Button>
-        </div>
-      </header>
+        ) : null}
+      </div>
 
-      {aiPanelOpen ? (
-        <AiHabitPromptPanel
-          onCancel={() => setAiPanelOpen(false)}
-          onSave={async (drafts: AiHabitDraft[]) => {
-            const failedIndexes: number[] = []
-            let created = 0
-            for (const [index, draft] of drafts.entries()) {
-              const saved = await createHabit(draft.input)
-              if (saved) created += 1
-              else failedIndexes.push(index)
-            }
-            if (failedIndexes.length === 0) setAiPanelOpen(false)
-            return { created, failedIndexes }
-          }}
-          personalGroups={personalGroups}
-          subjects={subjects}
-        />
-      ) : null}
-
-      <nav
-        aria-label="Vistas de hábitos"
-        className="grid grid-cols-2 gap-2 rounded-panel border border-border bg-surface-subtle p-2 sm:grid-cols-4"
-      >
-        {(
-          [
-            ['today', 'Hoy'],
-            ['history', 'Historial'],
-            ['statistics', 'Estadísticas'],
-            ['tasks', 'Tareas recurrentes'],
-          ] as const
-        ).map(([value, label]) => (
-          <button
-            aria-current={view === value ? 'page' : undefined}
-            className={`min-h-11 rounded-control px-3 text-sm font-semibold focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft ${view === value ? 'bg-brand text-surface' : 'text-ink-muted hover:bg-surface hover:text-ink'}`}
-            key={value}
-            onClick={() => setView(value as HabitView)}
-            type="button"
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
-
-      {view !== 'tasks' ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-border bg-surface px-4 py-3 sm:px-5">
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              aria-label="Día anterior"
-              onClick={() => navigateDate(getPreviousDate(selectedDate))}
-              variant="ghost"
-            >
-              Anterior
-            </Button>
-            <Button onClick={() => navigateDate(getTodayDate())} variant="secondary">
-              Hoy
-            </Button>
-            <Button
-              aria-label="Día siguiente"
-              onClick={() => navigateDate(getNextDate(selectedDate))}
-              variant="ghost"
-            >
-              Siguiente
-            </Button>
-          </div>
-          <p className="text-sm font-semibold text-ink">
-            {title}: {currentDateLabel}
-          </p>
-        </div>
-      ) : null}
-      {view !== 'tasks' ? (
-        <>
-          <button
-            aria-controls="habit-filters"
-            aria-expanded={filtersOpen}
-            className="flex min-h-11 w-full items-center justify-between gap-4 rounded-panel border border-border bg-surface-subtle px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft sm:px-5"
-            onClick={() => setFiltersOpen((current) => !current)}
-            type="button"
-          >
-            <span>
-              <span className="block text-sm font-semibold text-ink">
-                {filtersOpen ? 'Ocultar filtros' : 'Mostrar filtros'}
-              </span>
-              <span className="mt-1 block text-xs text-ink-muted">
-                {activeFilterCount > 0
-                  ? `${activeFilterCount} ${activeFilterCount === 1 ? 'filtro activo' : 'filtros activos'}`
-                  : 'Sin filtros activos'}
-              </span>
-            </span>
-            <span aria-hidden="true" className="text-xl leading-none text-brand">
-              {filtersOpen ? '−' : '+'}
-            </span>
-          </button>
-          {filtersOpen ? <div
-            className="grid gap-4 rounded-panel border border-border bg-surface-subtle p-4 sm:grid-cols-2 xl:grid-cols-4"
-            id="habit-filters"
-            role="region"
-            aria-label="Filtros de hábitos"
-          >
-          <TextField
-            id="habit-search"
-            label="Buscar hábito"
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Ej. lectura"
-            value={search}
-          />
-          <SelectField
-            id="habit-status-filter"
-            label="Estado"
-            onChange={(event) =>
-              setStatusFilter(event.target.value as HabitStatusFilter)
-            }
-            value={statusFilter}
-          >
-            <option value="all">Todos los estados</option>
-            <option value="pending">Pendiente</option>
-            <option value="completed">Completado</option>
-            <option value="partial">Parcial</option>
-            <option value="skipped">Omitido</option>
-            <option value="missed">Incumplido</option>
-          </SelectField>
-          <SelectField
-            id="habit-tracking-filter"
-            label="Tipo de seguimiento"
-            onChange={(event) =>
-              setTrackingFilter(event.target.value as HabitTrackingFilter)
-            }
-            value={trackingFilter}
-          >
-            <option value="all">Todos los tipos</option>
-            <option value="boolean">Cumplimiento</option>
-            <option value="count">Cantidad</option>
-            <option value="duration">Duración</option>
-          </SelectField>
-          <SelectField
-            id="habit-relation-filter"
-            label="Relación"
-            onChange={(event) =>
-              setRelationFilter(event.target.value as HabitRelationFilter)
-            }
-            value={relationFilter}
-          >
-            <option value="all">Todas las relaciones</option>
-            <option value="none">Sin relación</option>
-            <option value="subject">Asignatura</option>
-            <option value="personal_group">Grupo personal</option>
-          </SelectField>
-          <label className="flex min-h-11 items-center gap-3 text-sm font-semibold text-ink sm:col-span-2 xl:col-span-4">
-            <input
-              checked={includeArchived}
-              className="size-4 accent-brand"
-              onChange={(event) => toggleArchived(event.target.checked)}
-              type="checkbox"
-            />
-            Incluir hábitos archivados
-          </label>
-          {view === 'today' ? (
-            <p className="text-sm text-ink-muted sm:col-span-2 xl:col-span-4">
-              {selectedOccurrenceDate.length} programados para{' '}
-              {formatShortDate(selectedDate)}
-            </p>
-          ) : null}
-          </div> : null}
-        </>
-      ) : null}
-      {catalogError ? (
-        <p
-          className="rounded-control bg-danger-soft px-3 py-2 text-sm text-danger"
-          role="alert"
-        >
-          {catalogError}
-        </p>
-      ) : null}
-      {error ? (
-        <div
-          className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-danger-soft px-3 py-2 text-sm text-danger"
-          role="alert"
-        >
-          <span>{error}</span>
-          <Button onClick={clearError} variant="ghost">
-            Cerrar aviso
-          </Button>
-        </div>
-      ) : null}
-      {!catalogLoaded && !catalogError ? (
-        <p className="text-sm text-ink-muted" role="status">
-          Cargando relaciones…
-        </p>
-      ) : null}
-      {isLoading && !formOpen && view !== 'tasks' ? <HabitListSkeleton /> : null}
-
-      {formOpen ? (
-        <HabitForm
-          habit={futureHabit ?? editingHabit}
-          isLoading={isSaving}
-          mode={futureHabit ? 'future' : 'habit'}
-          onCancel={() => {
-            setFormOpen(false)
-            setEditingHabit(null)
-            setFutureHabit(null)
-          }}
-          onSubmit={saveHabit}
-          onSubmitFuture={saveFutureRule}
-          personalGroups={personalGroups}
-          subjects={subjects}
-        />
-      ) : null}
-      {!formOpen && !isLoading && view === 'today' ? (
-        <TodayView
-          date={selectedDate}
-          habits={visibleHabits}
-          isSaving={isSaving}
-          occurrences={selectedOccurrenceDate}
-          search=""
-          statusFilter={statusFilter}
-          onArchive={setHabitToArchive}
-          onEdit={(habit) => {
-            setFutureHabit(null)
-            setEditingHabit(habit)
-            setFormOpen(true)
-          }}
-          onLog={saveHabitLog}
-          onNote={setNotesHabit}
-          onPause={(habit) =>
-            void updateLifecycle(
-              habit.id,
-              habit.lifecycleStatus === 'paused' ? 'active' : 'paused',
+      {catalogError ? <Notice tone="danger">{catalogError}</Notice> : null}
+      {error && view !== 'tasks' && !isDialogOpen ? (
+        <Notice
+          action={
+            isLoaded ? (
+              <Button className="min-h-9 px-3" onClick={clearError} variant="danger-ghost">
+                Cerrar aviso
+              </Button>
+            ) : (
+              <Button
+                className="min-h-9 px-3"
+                onClick={() => void loadRange(range, true)}
+                variant="danger-ghost"
+              >
+                Intentar nuevamente
+              </Button>
             )
           }
-          onScheduleChange={(habit) => {
-            setEditingHabit(null)
-            setFutureHabit(habit)
-            setFormOpen(true)
-          }}
-        />
+          tone="danger"
+        >
+          {error}
+        </Notice>
       ) : null}
-      {!formOpen && !isLoading && view === 'history' ? (
-        <HistoryView
+
+      {view === 'history' || view === 'statistics' ? (
+        <div className="flex flex-wrap items-center gap-x-1 gap-y-2">
+          <h2 className="mr-1 text-base font-semibold text-ink">
+            {capitalizeFirst(
+              (isCompact ? formatShortDateRange : formatDateRange)(
+                range.startDate,
+                range.endDate,
+              ),
+            )}
+          </h2>
+          <IconButton
+            icon="chevronLeft"
+            label="Periodo anterior"
+            onClick={() => shiftPeriod(-1)}
+          />
+          <IconButton
+            disabled={range.endDate >= today}
+            icon="chevronRight"
+            label="Periodo siguiente"
+            onClick={() => shiftPeriod(1)}
+          />
+          <div className="ml-auto">
+            {view === 'history' ? (
+              <SegmentedControl
+                label="Días del historial"
+                onChange={(value) => changeHistoryLength(Number(value) as HistoryLength)}
+                options={HISTORY_OPTIONS}
+                value={`${historyLength}`}
+              />
+            ) : (
+              <SegmentedControl
+                label="Periodo de estadísticas"
+                onChange={changeStatisticsPeriod}
+                options={STATISTICS_OPTIONS}
+                value={statisticsPeriod}
+              />
+            )}
+          </div>
+        </div>
+      ) : null}
+
+      {view === 'today' ? (
+        <>
+          <HabitWeekStrip
+            completedCount={
+              dayOccurrences.filter((occurrence) => occurrence.status === 'completed')
+                .length
+            }
+            date={selectedDate}
+            isLoading={isPeriodLoading}
+            onDateChange={(date) => void load(date)}
+            totalCount={dayOccurrences.length}
+          />
+          {isLoaded || isPeriodLoading ? (
+            <HabitTodayView
+              actions={habitActions}
+              getRelationName={getRelationName}
+              habits={visibleHabits}
+              hasActiveFilters={activeFilterCount > 0}
+              isLoading={isPeriodLoading}
+              isSaving={isSaving}
+              logs={logs}
+              occurrences={filteredDayOccurrences}
+              onClearFilters={clearFilters}
+              onCreate={() => openHabitForm({ habit: null, mode: 'habit' })}
+              onLog={handleLog}
+              onRemoveLog={handleRemoveLog}
+            />
+          ) : null}
+        </>
+      ) : null}
+      {view === 'history' && (isLoaded || isPeriodLoading) ? (
+        <HabitHistoryView
           habits={visibleHabits}
+          isLoading={isPeriodLoading}
+          isSaving={isSaving}
+          logs={logs}
           occurrences={occurrences}
+          onLog={handleLog}
+          onRemoveLog={handleRemoveLog}
           range={range}
-          onDateChange={changeRange}
-          onLog={saveHabitLog}
         />
       ) : null}
-      {!formOpen && !isLoading && view === 'statistics' ? (
-        <StatisticsView
-          habits={habits}
-          visibleHabits={visibleHabits}
+      {view === 'statistics' && (isLoaded || isPeriodLoading) ? (
+        <HabitStatisticsView
+          allHabits={habits}
+          habits={visibleHabits}
+          isLoading={isPeriodLoading}
           logs={logs}
+          onConfigured={() => void loadRange(range, true)}
           range={range}
           statistics={statistics}
-          period={statisticsPeriod}
-          onConfigured={() => void loadRange(range, true)}
-          onDateChange={changeRange}
-          onPeriodChange={changeStatisticsPeriod}
         />
       ) : null}
-      {!formOpen && view === 'tasks' ? (
-        <RecurringTasksView personalGroups={personalGroups} subjects={subjects} />
+      {view === 'tasks' ? (
+        <RecurringTasksView
+          isCreating={isCreatingTask}
+          onCreatingChange={setIsCreatingTask}
+          personalGroups={personalGroups}
+          subjects={subjects}
+        />
+      ) : null}
+
+      {openForm ? (
+        <Sheet
+          onClose={closeForm}
+          title={
+            openForm.mode === 'future'
+              ? 'Cambiar regla futura'
+              : openForm.habit
+                ? 'Editar hábito'
+                : 'Nuevo hábito'
+          }
+        >
+          {error ? (
+            <Notice className="mb-5" tone="danger">
+              {error}
+            </Notice>
+          ) : null}
+          <HabitForm
+            habit={openForm.habit}
+            isLoading={isSaving}
+            key={`${openForm.mode}-${openForm.habit?.id ?? 'new'}`}
+            mode={openForm.mode}
+            onCancel={closeForm}
+            onSubmit={saveHabit}
+            onSubmitFuture={saveFutureRule}
+            personalGroups={personalGroups}
+            subjects={subjects}
+          />
+        </Sheet>
+      ) : null}
+      {isAiPanelOpen ? (
+        <AiHabitPromptPanel
+          onCancel={() => setIsAiPanelOpen(false)}
+          onSave={saveAiDrafts}
+          personalGroups={personalGroups}
+          subjects={subjects}
+        />
+      ) : null}
+      {areFiltersOpen ? (
+        <HabitFiltersSheet
+          filters={filters}
+          includeArchived={includeArchived}
+          onChange={setFilters}
+          onClear={clearFilters}
+          onClose={() => setAreFiltersOpen(false)}
+          onIncludeArchivedChange={toggleArchived}
+          onSearchChange={setSearch}
+          search={search}
+          showsStatus={view === 'today'}
+        />
       ) : null}
       {notesHabit ? (
         <HabitNotesPanel
-          date={selectedDate}
+          date={view === 'today' ? selectedDate : today}
           habit={notesHabit}
-          onClose={() => setNotesHabit(null)}
+          onClose={() => {
+            clearError()
+            setNotesHabit(null)
+          }}
         />
       ) : null}
       <ConfirmDialog
         confirmLabel="Archivar hábito"
-        description="El hábito se ocultará de la lista activa, pero conservará sus registros, notas y estadísticas."
-        error={error}
+        description="El hábito se ocultará de la lista activa, pero conservará sus registros, notas y estadísticas. Puedes reanudarlo desde Filtros, con «Incluir hábitos archivados»."
+        error={habitToArchive ? error : null}
         isLoading={isSaving}
         loadingLabel="Archivando…"
-        onCancel={() => setHabitToArchive(null)}
-        onConfirm={confirmArchiveHabit}
+        onCancel={() => {
+          clearError()
+          setHabitToArchive(null)
+        }}
+        onConfirm={async () => {
+          if (habitToArchive && (await updateLifecycle(habitToArchive.id, 'archived'))) {
+            setHabitToArchive(null)
+          }
+        }}
         open={habitToArchive !== null}
         title={`¿Archivar ${habitToArchive?.name ?? 'este hábito'}?`}
+        tone="primary"
       />
     </section>
   )

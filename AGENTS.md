@@ -13,8 +13,10 @@ integración posterior.
 ## Stack Y Responsabilidades
 
 - Frontend: framework web moderno, definido durante la fase de especificación.
-- Backend centralizado: InsForge administra exclusivamente la base de datos,
-  autenticación, lógica de backend, almacenamiento necesario y hosting.
+- Backend centralizado objetivo: Supabase administra exclusivamente la base de
+  datos, autenticación, lógica de backend y almacenamiento necesario.
+- Cloudflare Pages Free sirve la SPA estática. No se añade backend propio ni
+  dependencia de Jilfern. Producción sigue en InsForge hasta un corte aprobado.
 - La aplicación web no debe introducir un backend, una base de datos local de
   producción ni un sistema de autenticación alternativo.
 
@@ -81,38 +83,24 @@ GitHub. En cada tarea el agente debe:
 No duplicar estas instrucciones en otro archivo raíz: `AGENTS.md` es el archivo
 canónico de instrucciones del proyecto.
 
-## Estándar De Infraestructura Futura
+## Infraestructura Objetivo
 
-Cuando comience la implementación, las tareas de backend deben gestionarse con
-las skills de InsForge y usando exactamente esta configuración. Estos comandos
-son documentación del estándar del proyecto; no deben ejecutarse durante la
-fase de planificación:
+- Supabase es la autoridad para Auth, PostgreSQL, RLS, funciones server-side
+  y Storage de producción. Antes de usar su API, aplicar la skill `supabase`
+  y verificar la documentación vigente.
+- Cloudflare Pages Free sirve la SPA estática; no duplica lógica ni
+  persistencia de backend.
+- Credenciales de Supabase se guardan en el gestor de secretos o en archivos
+  locales ignorados. `service_role`, tokens OAuth y secretos de IA nunca
+  entran al bundle web o Android.
+- InsForge es el origen durante la migración. No alterar, eliminar ni
+  desconectar el proyecto fuente sin aprobación explícita posterior.
 
-```text
-npx @insforge/cli login --user-api-key "$INSFORGE_USER_API_KEY"
-npx @insforge/cli link --project-id 5930dac6-6cab-43e7-b701-612843379b65
-```
+## Respaldo Del Sistema Fuente
 
-`INSFORGE_USER_API_KEY` debe existir únicamente en el entorno local o en el
-gestor de secretos; nunca se debe escribir su valor en documentación.
-
-<!-- INSFORGE:START -->
-## InsForge backend
-
-This project uses [InsForge](https://insforge.dev): an all-in-one, open-source Postgres-based backend (BaaS) that gives this app a database, authentication, file storage, edge functions, realtime, an AI model gateway, and payments through one platform.
-
-- **Project:** **karenda** (API base `https://5zz5dxgt.us-east.insforge.app`)
-- **Skills:** these InsForge skills are installed for supported coding agents. Reach for them before implementing any InsForge feature instead of guessing the API:
-  - `insforge`: app code with the `@insforge/sdk` client (database CRUD, auth, storage, edge functions, realtime, AI, email, and Stripe payments).
-  - `insforge-cli`: backend and infrastructure via the `insforge` CLI (projects, SQL, migrations, RLS policies, storage buckets, functions, secrets, payment setup, schedules, deploys).
-  - `insforge-debug`: diagnosing failures (SDK/HTTP errors, RLS denials, auth and OAuth issues) and running security or performance audits.
-  - `insforge-integrations`: wiring external auth providers (Clerk, Auth0, WorkOS, Better Auth, etc.) for JWT-based RLS, or the OKX x402 payment facilitator.
-  - `find-skills`: discovering additional skills on demand.
-- **Credentials:** app code reads keys from `.env.local`; the CLI reads `.insforge/project.json`. Never hardcode or commit keys.
-
-Key patterns:
-
-- Database inserts take an array: `insert([{ ... }])`.
-- Reference users with `auth.users(id)`; use `auth.uid()` in RLS policies.
-- For storage uploads, persist both the returned `url` and `key`.
-<!-- INSFORGE:END -->
+El proyecto InsForge es solo el origen durante esta migración. La credencial
+administrativa se obtiene del gestor de secretos o del propietario y nunca se
+escribe en archivos versionados, logs o conversaciones. Las operaciones de
+lectura/exportación deben usar el flujo oficial de InsForge; no cambiar ramas,
+configuración, secretos ni datos del proyecto origen antes de tener un respaldo
+privado verificado.
